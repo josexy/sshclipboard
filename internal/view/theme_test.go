@@ -3,7 +3,7 @@ package view
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // Spec "Contrast check": text and muted text on the background and the
@@ -16,7 +16,7 @@ func TestPaletteContrast(t *testing.T) {
 		th := pal.p.Theme
 		for _, c := range []struct {
 			what   string
-			fg, bg ui.Color
+			fg, bg s.Color
 		}{
 			{"text on background", th.Text, th.Background},
 			{"muted on background", th.TextMuted, th.Background},
@@ -42,13 +42,13 @@ func TestPaletteMetricsAndAccent(t *testing.T) {
 	if l.Radius != 8 || l.Spacing != 4 || l.InactiveAccent != l.Accent || d.InactiveAccent != d.Accent {
 		t.Errorf("metrics %+v", l)
 	}
-	if l.Accent != ui.Hex("#C96442") || d.Accent != ui.Hex("#D97757") || l.Dark || !d.Dark {
+	if l.Accent != s.Hex("#C96442") || d.Accent != s.Hex("#D97757") || l.Dark || !d.Dark {
 		t.Error("accent")
 	}
-	if l.Inverse == (ui.Color{}) || d.InverseText == (ui.Color{}) {
+	if l.Inverse == (s.Color{}) || d.InverseText == (s.Color{}) {
 		t.Error("inverse colors keep toasts warm")
 	}
-	if r := Contrast(ui.Hex("#000000"), ui.Hex("#FFFFFF")); r < 20.9 || r > 21.1 {
+	if r := Contrast(s.Hex("#000000"), s.Hex("#FFFFFF")); r < 20.9 || r > 21.1 {
 		t.Errorf("contrast formula: %.2f", r)
 	}
 }

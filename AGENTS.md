@@ -3,7 +3,7 @@
 SSHClipboard is a tray app that uploads clipboard screenshots and files to a
 Linux server over SFTP and copies the remote path back. It targets Windows 11
 (x64 and Arm); Linux and macOS builds are for development only. It is written
-in Go 1.27 with [MyGo](https://github.com/egoist/mygo) v0.9.0 and its native
+in Go 1.27 with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.13 and its native
 `ui` package (no web frontend), and stores data in SQLite through MyGo's
 `plugins/sqlite`.
 
@@ -11,7 +11,7 @@ in Go 1.27 with [MyGo](https://github.com/egoist/mygo) v0.9.0 and its native
 
 ```sh
 CGO_ENABLED=0 go test ./...      # all tests
-go tool mygo vet .               # go vet plus MyGo UI lifetime checks
+go tool mygo vet .               # go vet plus MyGo UI and signal checks
 gofmt -l .                       # must print nothing
 go tool mygo generate            # after editing locales/en.json
 go tool mygo i18n check .        # check the message catalog
@@ -66,9 +66,12 @@ is published as a prerelease.
   through `view.Platform` and `core.Hooks`.
 - **Platform code uses `_windows.go` and `_other.go` files.** Windows
   behavior comes first.
-- **UI code follows `.agents/skills/mygo-maintenance/SKILL.md`.** Never store
-  a `ui.Element`, keep I/O off the UI thread, and check APIs against the
-  pinned MyGo source.
+- **UI code follows the MyGo maintenance guide.** See
+  `.agents/skills/mygo-skills/SKILL.md` and run
+  `go tool mygo skills get maintenance`. Views mount once.
+  `view.App.Sync` publishes snapshots to a signal inside
+  `Window.Update`. Keep elements out of app state and workers, keep I/O
+  off the UI thread, and check APIs against the pinned MyGo source.
 - **Colors come only from `view.Palette`** in `internal/view/theme.go`.
   `TestPaletteContrast` checks their WCAG contrast.
 - **Every user-visible string goes in `locales/en.json`.** After editing it,

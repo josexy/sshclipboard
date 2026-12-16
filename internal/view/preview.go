@@ -157,13 +157,12 @@ type previewLoader struct {
 
 	wants    bool // an entry is wanted
 	wanted   previewKey
-	has      bool // content is wanted's
-	content  previewContent
+	content  *ui.Signal[*previewContent]
 	inflight map[previewKey]bool
 }
 
 func newPreviewLoader(redraw func(func())) *previewLoader {
-	return &previewLoader{redraw: redraw, read: readPreview, inflight: map[previewKey]bool{}}
+	return &previewLoader{redraw: redraw, read: readPreview, content: ui.NewSignal[*previewContent](nil), inflight: map[previewKey]bool{}}
 }
 
 // get returns e's content once it is ready. Until then it reads it in a
@@ -171,10 +170,11 @@ func newPreviewLoader(redraw func(func())) *previewLoader {
 func (l *previewLoader) get(e store.HistoryEntry) (previewContent, bool) {
 	k := previewKey{e.ID, e.LocalPath}
 	if !l.wants || k != l.wanted {
-		l.wants, l.wanted, l.has, l.content = true, k, false, previewContent{}
+		l.wants, l.wanted = true, k
+		l.content.Set(nil)
 	}
-	if l.has {
-		return l.content, true
+	if pc := l.content.Peek(); pc != nil {
+		return *pc, true
 	}
 	if !l.inflight[k] && l.redraw != nil && l.read != nil {
 		l.inflight[k] = true
@@ -190,12 +190,13 @@ func (l *previewLoader) get(e store.HistoryEntry) (previewContent, bool) {
 // done takes the content read for k, if k is still wanted.
 func (l *previewLoader) done(k previewKey, pc previewContent) {
 	delete(l.inflight, k)
-	if l.wants && k == l.wanted && !l.has {
-		l.content, l.has = pc, true
+	if l.wants && k == l.wanted && l.content.Peek() == nil {
+		l.content.Set(&pc)
 	}
 }
 
 // reset forgets the entry wanted and drops its content.
 func (l *previewLoader) reset() {
-	l.wants, l.wanted, l.has, l.content = false, previewKey{}, false, previewContent{}
+	l.wants, l.wanted = false, previewKey{}
+	l.content.Set(nil)
 }

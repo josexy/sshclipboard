@@ -49,6 +49,7 @@ type realEnv struct {
 	st        *store.Store
 	ctrl      *core.Controller
 	tt        *ui.Tester
+	app       *App
 	mu        sync.Mutex
 	queue     []func()
 	hooks     []string
@@ -78,7 +79,9 @@ func newReal(t *testing.T, height int) *realEnv {
 	t.Cleanup(e.ctrl.Close)
 	app := NewApp(e.ctrl, Platform{Version: "0.1.0", DefaultStaging: "/data/staging",
 		PickFolder: func(done func(string)) { done(e.picked) }}, notify)
-	e.tt = ui.NewTester(app.View, 1180, height)
+	e.app = app
+	e.tt = ui.NewTester(app.View, 1180, float32(height))
+	checkView(t, e.tt)
 	return e
 }
 
@@ -99,6 +102,7 @@ func (e *realEnv) settle(what string, cond func(s store.Settings) bool) {
 		e.mu.Unlock()
 		for _, fn := range q {
 			fn()
+			e.app.Sync()
 		}
 		e.tt.Frame()
 		s, err := e.st.Settings.Load(ctx)

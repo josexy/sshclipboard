@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/josexy/sshclipboard/internal/store"
@@ -74,48 +75,43 @@ var (
 	iconX               = lucide("x")
 )
 
-// iconSize is the side of an icon beside text of the theme's font size:
-// 16 DIPs beside 14, growing with the desktop's text size.
-func iconSize(c *ui.Context) float32 {
-	return c.Theme().FontSize * 8 / 7
-}
-
-// icon shows an icon beside text, in the color of the text around it.
-func icon(c *ui.Context, svg *ui.SVG) ui.Element {
-	s := iconSize(c)
-	return ui.Icon(c, svg).Size(s, s)
+// Match the icon to the desktop's text size (16 DIPs beside 14).
+func icon(svg *ui.SVG) ui.Element {
+	c := ui.Current()
+	size := func() float32 { return c.Theme().FontSize * 8 / 7 }
+	return ui.Icon(svg).Style(s.Width(size), s.Height(size))
 }
 
 // withIcon fills b, a button made with an empty label, with an icon
 // before label. Assistive technology names the button by the label.
-func withIcon(c *ui.Context, b ui.Element, svg *ui.SVG, label string) ui.Element {
+func withIcon[V ui.StringValue](b ui.Element, svg *ui.SVG, label V) ui.Element {
 	return b.Children(func() {
-		icon(c, svg)
-		ui.Text(c, label).SingleLine()
+		icon(svg)
+		ui.Text(label).Style(s.SingleLine(true))
 	})
 }
 
 // button is ui.Button with an icon before its label.
-func button(c *ui.Context, svg *ui.SVG, label string) ui.Element {
-	return withIcon(c, ui.Button(c, ""), svg, label)
+func button[V ui.StringValue](svg *ui.SVG, label V) ui.Element {
+	return withIcon(ui.Button(""), svg, label)
 }
 
 // primaryButton is ui.PrimaryButton with an icon before its label.
-func primaryButton(c *ui.Context, svg *ui.SVG, label string) ui.Element {
-	return withIcon(c, ui.PrimaryButton(c, ""), svg, label)
+func primaryButton(svg *ui.SVG, label string) ui.Element {
+	return withIcon(ui.PrimaryButton(""), svg, label)
 }
 
 // iconButton is a button showing only an icon: label names it for
 // assistive technology, and tip shows as the pointer rests on it.
-func iconButton(c *ui.Context, svg *ui.SVG, label, tip string) ui.Element {
-	return ui.Button(c, "").Label(label).Tooltip(tip).Children(func() { icon(c, svg) })
+func iconButton(svg *ui.SVG, label, tip string) ui.Element {
+	return ui.Button("").Label(label).Tooltip(tip).Children(func() { icon(svg) })
 }
 
 // iconText shows an icon before text in one color, as a status message.
-func iconText(c *ui.Context, svg *ui.SVG, text string, color ui.Color) ui.Element {
-	return ui.Row(c).Gap(6).AlignItems(ui.Center).TextColor(color).Children(func() {
-		icon(c, svg).Shrink(0)
-		ui.Text(c, text).Wrap()
+func iconText(svg *ui.SVG, text string, color s.Color) ui.Element {
+	return ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(color)).Children(func() {
+		icon(svg).Style(s.NoShrink(true))
+		ui.Text(text)
 	})
 }
 

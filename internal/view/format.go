@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 
 	"github.com/josexy/sshclipboard/internal/core"
 	"github.com/josexy/sshclipboard/internal/naming"
@@ -57,16 +57,16 @@ func StatusLabel(s store.Status) string {
 }
 
 // StatusColor colors a history status.
-func StatusColor(t *ui.Theme, s store.Status) ui.Color {
+func StatusColor(s store.Status) style.Color {
 	switch s {
 	case store.StatusUploaded:
-		return t.Success
+		return style.Palette.Success
 	case store.StatusFailed:
-		return t.Danger
+		return style.Palette.Danger
 	case store.StatusUploading, store.StatusQueued:
-		return t.Accent
+		return style.Palette.Accent
 	}
-	return t.TextMuted
+	return style.Palette.TextMuted
 }
 
 // ReasonText translates a history error: a reason code, or the text of a
@@ -190,16 +190,16 @@ func ConnLabel(s sshconn.Status) string {
 }
 
 // ConnColor colors a connection state's dot.
-func ConnColor(t *ui.Theme, s sshconn.Status) ui.Color {
+func ConnColor(s sshconn.Status) style.Color {
 	switch s {
 	case sshconn.StatusConnected:
-		return t.Success
+		return style.Palette.Success
 	case sshconn.StatusConnecting:
-		return t.Warning
+		return style.Palette.Warning
 	case sshconn.StatusError:
-		return t.Danger
+		return style.Palette.Danger
 	}
-	return t.TextMuted
+	return style.Palette.TextMuted
 }
 
 // parseOptionalInt reads an optional number field: "" is nil.

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -8,6 +9,71 @@ import (
 	"github.com/josexy/sshclipboard/internal/core"
 	"github.com/josexy/sshclipboard/internal/sshconn"
 )
+
+// The desktop creates the view before Controller.Start publishes the
+// first settings, server and history. Tray changes must also arrive
+// without being mistaken for commands from the user.
+func TestShellLateSnapshot(t *testing.T) {
+	f := newFake()
+	initial := f.State()
+	f.edit(func(st *core.State) { *st = core.State{} })
+	_, tt := newTester(t, f)
+	hasText(t, tt, "No server")
+	f.edit(func(st *core.State) { *st = *initial })
+	tt.Frame()
+	hasText(t, tt, "dev-box")
+	hasText(t, tt, "image.png")
+	f.edit(func(st *core.State) {
+		st.Settings.Monitoring = false
+		st.Active = &st.Profiles[1]
+	})
+	tt.Frame()
+	hasText(t, tt, "prod-box")
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Monitoring"); !ok || sw.Checked {
+		t.Error("tray pause did not turn off the monitoring switch")
+	}
+	if len(f.calls) != 0 || len(f.filters) != 0 {
+		t.Errorf("publishing the snapshot sent commands %v, filters %v", f.calls, f.filters)
+	}
+}
+
+func TestShellPromptDismissal(t *testing.T) {
+	f := newFake()
+	_, tt := newTester(t, f)
+	key := sshtestKey(t)
+	f.edit(func(st *core.State) {
+		st.HostKey = &core.HostKeyPrompt{ProfileID: 1, ProfileName: "dev-box",
+			Err: &sshconn.HostKeyError{Host: "10.0.0.5", Port: 22, Key: key}}
+	})
+	tt.Frame()
+	hasText(t, tt, "Verify dev-box")
+	tt.Key(0, ui.KeyEscape)
+	if !slices.Equal(f.calls, []string{"DismissHostKey()"}) {
+		t.Fatalf("Escape on host key triggered %v", f.calls)
+	}
+	f.reset()
+	f.edit(func(st *core.State) {
+		st.SecretPrompt = &core.SecretPrompt{ProfileID: 1, ProfileName: "dev-box", Kind: "password"}
+	})
+	tt.Frame()
+	tt.Type("discard")
+	f.edit(func(st *core.State) { st.Uploading++ })
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if !slices.Equal(f.calls, []string{"DismissSecret()"}) {
+		t.Fatal("unexpected commands on credential dismissal")
+	}
+	f.reset()
+	f.edit(func(st *core.State) {
+		st.SecretPrompt = &core.SecretPrompt{ProfileID: 2, ProfileName: "prod-box", Kind: "password"}
+	})
+	tt.Frame()
+	tt.Type("fresh")
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(f.calls, []string{"ProvideSecret(2, password, fresh)"}) {
+		t.Fatal("a new prompt must submit only its own input, once")
+	}
+}
 
 // Task 11.1: every page opens from the sidebar with the header kept, and
 // the header commands the Controller.

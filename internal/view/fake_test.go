@@ -21,6 +21,7 @@ import (
 
 // fakeCtrl records the commands the views give and answers them at once.
 type fakeCtrl struct {
+	publish          func()
 	mu               sync.Mutex
 	state            *core.State
 	calls            []string
@@ -87,6 +88,9 @@ func (f *fakeCtrl) edit(fn func(s *core.State)) {
 	fn(&s)
 	f.state = &s
 	f.mu.Unlock()
+	if f.publish != nil {
+		f.publish()
+	}
 }
 
 func ok(done func(error)) {
@@ -228,13 +232,34 @@ func (f *fakeCtrl) Cancel(id int64)                        { f.record("Cancel(%d
 func (f *fakeCtrl) DeleteEntry(id int64, done func(error)) { f.record("DeleteEntry(%d)", id); ok(done) }
 func (f *fakeCtrl) ClearHistory(done func(error))          { f.record("ClearHistory()"); ok(done) }
 
+// Signal reads made only while mounting and effects with no dependencies
+// silently leave stale controls. Check the whole interaction, including
+// late controller callbacks, before unmounting each test window.
+func checkView(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	t.Cleanup(func() {
+		defer tt.Close()
+		if got := tt.Untracked(); len(got) > 0 {
+			t.Errorf("untracked reads: %v", got)
+		}
+		if got := tt.StaticEffects(); len(got) > 0 {
+			t.Errorf("static effects: %v", got)
+		}
+		if got := tt.OwnedWrites(); len(got) > 0 {
+			t.Errorf("writes while building: %v", got)
+		}
+	})
+}
+
 // newTester shows the app over a fake controller.
 func newTester(t *testing.T, f *fakeCtrl) (*App, *ui.Tester) {
 	t.Helper()
 	opened := []string{}
 	a := NewApp(f, Platform{Now: func() time.Time { return now }, Version: "0.1.0", DefaultStaging: `C:\data\staging`,
 		OpenFile: func(p string) { opened = append(opened, p) }}, nil)
+	f.publish = a.Sync
 	tt := ui.NewTester(a.View, 1180, 820)
+	checkView(t, tt)
 	return a, tt
 }
 

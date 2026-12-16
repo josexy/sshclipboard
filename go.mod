@@ -6,12 +6,12 @@ tool github.com/egoist/mygo/cmd/mygo
 
 require (
 	github.com/Microsoft/go-winio v0.6.4
-	github.com/egoist/mygo v0.9.0
+	github.com/egoist/mygo v1.0.0-beta.13
 	github.com/pkg/sftp v1.13.12
 	golang.org/x/crypto v0.57.0
 	golang.org/x/image v0.46.0
 	golang.org/x/net v0.59.0
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.50.0
 )
 
 require (

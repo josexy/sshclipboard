@@ -71,7 +71,7 @@ func TestRulesReorder(t *testing.T) {
 	}
 	f.called(t, "MoveRule(1, 1)")
 	// A drag of the second row before the first.
-	a.rules.list.Reorder([]int{1}, 0)
+	a.reorderRules([]int{1}, 0)
 	f.called(t, "ReorderRules([2 1])")
 }
 

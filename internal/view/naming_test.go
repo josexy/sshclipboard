@@ -14,7 +14,7 @@ func replaceText(t *testing.T, tt *ui.Tester, name, text string) {
 	if !ok {
 		t.Fatalf("no field %q", name)
 	}
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type(text)
 }
@@ -47,11 +47,11 @@ func TestNamingLivePreview(t *testing.T) {
 	replaceText(t, tt, "Files Template", "{profile}_{name}.{ext}")
 	hasText(t, tt, "Preview: dev-box_example.txt")
 	// Transforms preview too, and Save sends the template.
-	lc, ok := tt.Access("Lowercase: Files")
+	lc, ok := tt.AccessNamed("Lowercase: Files")
 	if !ok {
 		t.Fatal("no Lowercase: Files")
 	}
-	tt.ClickAt(lc.Bounds.X+lc.Bounds.W/2, lc.Bounds.Y+lc.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: lc.Bounds.X + lc.Bounds.W/2, Y: lc.Bounds.Y + lc.Bounds.H/2})
 	if err := tt.Click("Save: Files"); err != nil {
 		t.Fatal(err)
 	}

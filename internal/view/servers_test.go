@@ -42,6 +42,28 @@ func TestServersCreateWithDefaults(t *testing.T) {
 	hasText(t, tt, "Saved")
 }
 
+func TestServerDraftSurvivesProgressAndNavigation(t *testing.T) {
+	f := newFake()
+	a, tt := newTester(t, f)
+	click(t, tt, "Servers")
+	click(t, tt, "Add server")
+	typeInto(t, tt, "Name", "stage")
+	f.edit(func(st *core.State) {
+		st.Progress = map[int64]core.Progress{7: {Sent: 4, Total: 8}}
+	})
+	tt.Frame()
+	if !tt.Focused("Name") {
+		t.Fatal("updating progress took focus from the server draft")
+	}
+	tt.Type("-one")
+	a.Navigate(PageActivity)
+	tt.Frame()
+	click(t, tt, "Servers")
+	if field, ok := tt.AccessByRole(ui.RoleTextField, "Name"); !ok || field.Value != "stage-one" {
+		t.Fatalf("name after navigating back = %q", field.Value)
+	}
+}
+
 // Spec "Reject invalid profile": the invalid field shows its error.
 func TestServersInvalidFields(t *testing.T) {
 	f := newFake()
@@ -82,7 +104,7 @@ func TestServersSecretsNeverPrefill(t *testing.T) {
 	if !ok || pw.Value != "" || pw.Placeholder != "Saved. Type to replace it." {
 		t.Fatalf("password field %+v", pw)
 	}
-	tt.ClickAt(pw.Bounds.X+pw.Bounds.W/2, pw.Bounds.Y+pw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: pw.Bounds.X + pw.Bounds.W/2, Y: pw.Bounds.Y + pw.Bounds.H/2})
 	tt.Type("new-secret")
 	click(t, tt, "Save")
 	in := f.saved[len(f.saved)-1]

@@ -8,7 +8,7 @@ import (
 )
 
 type stop struct {
-	role ui.Role
+	role ui.AccessRole
 	name string
 }
 
@@ -100,7 +100,7 @@ func ringShows(tt *ui.Tester, name string, before [3]uint8) bool {
 // pixelLeftOf samples just outside a control's left edge, where the focus
 // ring draws (offset 1, width 2).
 func pixelLeftOf(tt *ui.Tester, name string) [3]uint8 {
-	a, _ := tt.Access(name)
+	a, _ := tt.AccessNamed(name)
 	r := a.Bounds
 	c := tt.Image().RGBAAt(int(r.X-2), int(r.Y+r.H/2))
 	return [3]uint8{c.R, c.G, c.B}
@@ -147,7 +147,7 @@ func TestKeyboardServers(t *testing.T) {
 func TestKeyboardSettings(t *testing.T) {
 	f := newFake()
 	_, tt := newTester(t, f)
-	tt.SetSize(1180, 1000)
+	tt.Resize(1180, 1000)
 	click(t, tt, "Settings")
 	checkTraversal(t, tt)
 

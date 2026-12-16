@@ -1,8 +1,10 @@
 package view
 
 import (
+	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/josexy/sshclipboard/internal/core"
@@ -71,190 +73,217 @@ const (
 	PageSettings = "settings"
 )
 
-// App is the main window's view model: what must survive rebuilds.
+// App keeps the controller snapshot and drafts that survive page changes.
+// Only the UI thread reads or writes its signals.
 type App struct {
-	ctrl Controller
-	plat Platform
-	page string
+	ctrl  Controller
+	plat  Platform
+	state *ui.Signal[*core.State]
+	page  *ui.Signal[string]
 
-	headerServer string
-	activity     activityVM
-	servers      serversVM
-	rules        rulesVM
-	naming       namingVM
-	settings     settingsVM
-	thumbs       *thumbCache
-	preview      *previewLoader
+	activity activityVM
+	server   *ui.Signal[*serverDraft]
+	rules    rulesVM
+	naming   namingVM
+	settings settingsVM
+	thumbs   *thumbCache
+	preview  *previewLoader
 
-	hostKeyOpen bool
-	quitOpen    bool
-	quitCount   int
+	quitOpen    *ui.Signal[bool]
+	quitCount   *ui.Signal[int]
 	quitConfirm func()
-	secretOpen  bool
-	secretValue string
-	clearing    bool // ActivityViewed was sent for the current error
 }
 
-// NewApp returns the main window's view over ctrl. redraw runs a function
-// on the UI thread and redraws, as Window.Update does; it brings in
-// thumbnails and previews read off the main thread.
+// NewApp returns a view over ctrl. redraw dispatches asynchronous thumbnail
+// and preview results to the UI thread.
 func NewApp(ctrl Controller, plat Platform, redraw func(func())) *App {
 	if plat.Now == nil {
 		plat.Now = time.Now
 	}
-	return &App{ctrl: ctrl, plat: plat, page: PageActivity, thumbs: newThumbCache(redraw),
-		preview: newPreviewLoader(redraw)}
+	a := &App{
+		ctrl: ctrl, plat: plat, page: ui.NewSignal(PageActivity),
+		state: ui.NewSignal(&core.State{}), server: ui.NewSignal[*serverDraft](nil),
+		activity: newActivity(), rules: newRules(),
+		thumbs: newThumbCache(redraw), preview: newPreviewLoader(redraw),
+		quitOpen: ui.NewSignal(false), quitCount: ui.NewSignal(0),
+	}
+	a.Sync()
+	return a
 }
 
-// Page returns the page shown.
-func (a *App) Page() string { return a.page }
+// Sync publishes the controller's latest snapshot on the window's thread.
+// Reusing the same pointer, as a thumbnail callback does, wakes no readers.
+func (a *App) Sync() {
+	if st := a.ctrl.State(); st != nil {
+		a.state.Set(st)
+	}
+}
+
+func (a *App) Page() string { return a.page.Peek() }
 
 // Navigate shows a page, as a notification's click opens Activity.
-func (a *App) Navigate(page string) { a.page = page }
+func (a *App) Navigate(page string) { a.page.Set(page) }
 
-// AskQuit asks whether to quit while n uploads are in progress; confirm
-// runs when the user chooses Quit. Unfinished uploads are marked
-// interrupted at the next start.
+// AskQuit asks whether to quit while n uploads are in progress.
 func (a *App) AskQuit(n int, confirm func()) {
-	a.quitOpen, a.quitCount, a.quitConfirm = true, n, confirm
+	a.quitConfirm = confirm
+	a.quitCount.Set(n)
+	a.quitOpen.Set(true)
 }
 
-// View builds the window: the sidebar, the header, and the page.
-func (a *App) View(c *ui.Context) {
-	pal := ApplyTheme(c)
-	t := pal.Theme
-	s := a.ctrl.State()
-	if s == nil {
-		s = &core.State{}
-	}
-	if a.page == PageActivity && s.ErrorBadge {
-		if !a.clearing {
-			a.clearing = true
+// View mounts the window once. Only a page change replaces the page.
+func (a *App) View() {
+	ApplyTheme()
+	sidebar := s.LightDark(LightPalette().Sidebar, DarkPalette().Sidebar)
+	ui.Watch(func() bool {
+		return a.page.Get() == PageActivity && a.state.Get().ErrorBadge
+	}, func(clear, _ bool) {
+		if clear {
 			a.ctrl.ActivityViewed()
 		}
-	} else if !s.ErrorBadge {
-		a.clearing = false
-	}
+	})
 
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Width(220).Background(pal.Sidebar).Padding(12, 8).Gap(12).Children(func() {
-			ui.Row(c).PaddingX(8).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconClipboardCopy).Size(22, 22).TextColor(t.Accent)
-				Heading(c, locales.AppName(), 20)
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(s.Width(220), s.Background(sidebar), s.Padding(12, 8), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Padding(0, 8, 0, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(iconClipboardCopy).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent))
+				Heading(locales.AppName(), 20)
 			})
-			ui.Sidebar(c, &a.page, func() {
-				ui.SidebarItem(c, PageActivity, iconActivity, locales.NavActivity())
-				ui.SidebarItem(c, PageServers, iconServer, locales.NavServers())
-				ui.SidebarItem(c, PageRules, iconListFilter, locales.NavRules())
-				ui.SidebarItem(c, PageNaming, iconFilePen, locales.NavNaming())
-				ui.SidebarItem(c, PageSettings, iconSettings, locales.NavSettings())
-			}).Grow(1).Background(pal.Sidebar).Label(locales.AppName())
+			ui.Sidebar(a.page, func() {
+				ui.SidebarItem(PageActivity, iconActivity, locales.NavActivity())
+				ui.SidebarItem(PageServers, iconServer, locales.NavServers())
+				ui.SidebarItem(PageRules, iconListFilter, locales.NavRules())
+				ui.SidebarItem(PageNaming, iconFilePen, locales.NavNaming())
+				ui.SidebarItem(PageSettings, iconSettings, locales.NavSettings())
+			}).Style(s.Grow(1), s.Background(sidebar)).Label(locales.AppName())
 		})
-		ui.Column(c).Grow(1).Children(func() {
-			a.header(c, t, s)
-			a.banners(c, t, s)
-			var page func(*ui.Context, *ui.Theme, *core.State)
-			switch a.page {
-			case PageServers:
-				page = a.serversPage
-			case PageRules:
-				page = a.rulesPage
-			case PageNaming:
-				page = a.namingPage
-			case PageSettings:
-				page = a.settingsPage
-			default:
-				ui.Column(c).Key(PageActivity).Grow(1).Padding(20, 24).Gap(16).Children(func() {
-					a.activityPage(c, t, s)
+		ui.Column().Style(s.Grow(1)).Children(func() {
+			a.header()
+			a.banners()
+			ui.DynamicOn(a.page.Get, func(page string) {
+				body := s.Of(s.Grow(1), s.Padding(20, 24), s.Gap(16))
+				if page == PageActivity {
+					ui.Column().Key(PageActivity).Style(body).Children(a.activityPage)
+					return
+				}
+				ui.ScrollView().Style(body).Children(func() {
+					switch page {
+					case PageServers:
+						a.serversPage()
+					case PageRules:
+						a.rulesPage()
+					case PageNaming:
+						a.namingPage()
+					case PageSettings:
+						a.settingsPage()
+					}
 				})
-				return
-			}
-			ui.Scroll(c).Grow(1).Padding(20, 24).Gap(16).Children(func() {
-				page(c, t, s)
 			})
 		})
 	})
-	a.prompts(c, s)
+	a.prompts()
 }
 
-// header shows the active server, its connection, the monitoring switch,
-// and "Upload clipboard now".
-func (a *App) header(c *ui.Context, t *ui.Theme, s *core.State) {
-	ui.Row(c).Padding(10, 24).Gap(12).AlignItems(ui.Center).BorderColor(t.Border).BorderWidth(0, 0, 1, 0).Children(func() {
-		names := make([]string, 0, len(s.Profiles))
-		for _, p := range s.Profiles {
-			names = append(names, p.Name)
-		}
-		if s.Active != nil {
-			a.headerServer = s.Active.Name
-		} else {
-			a.headerServer = locales.HeaderNoServer()
-			names = append([]string{a.headerServer}, names...)
-		}
-		if ui.Select(c, &a.headerServer, names).Label(locales.HeaderServer()).Width(200).Changed() {
-			for _, p := range s.Profiles {
-				if p.Name == a.headerServer {
+func (a *App) header() {
+	t := s.Palette
+	ui.Row().Style(s.Padding(10, 24), s.Gap(12), s.Align(s.Center), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+		names := ui.NewMemoFunc(func() []string {
+			st := a.state.Get()
+			out := make([]string, 0, len(st.Profiles)+1)
+			if st.Active == nil {
+				out = append(out, locales.HeaderNoServer())
+			}
+			for _, p := range st.Profiles {
+				out = append(out, p.Name)
+			}
+			return out
+		}, slices.Equal[[]string])
+		active := follow(func() string {
+			if p := a.state.Get().Active; p != nil {
+				return p.Name
+			}
+			return locales.HeaderNoServer()
+		})
+		ui.Select(active, names).Label(locales.HeaderServer()).Style(s.Width(200)).OnChange(func() {
+			for _, p := range a.state.Peek().Profiles {
+				if p.Name == active.Peek() {
 					a.ctrl.SetActiveProfile(p.ID, nil)
+					return
 				}
 			}
-		}
-		status := ConnLabel(s.Conn)
-		if s.Active == nil {
-			status = locales.ConnDisconnected()
-		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Role(ui.RoleStatus).Label(status).Children(func() {
-			ui.Column(c).Size(8, 8).Radius(4).Background(ConnColor(t, s.Conn))
-			txt := ui.Text(c, status).TextColor(t.TextMuted)
-			if s.ConnErr != nil {
-				txt.Tooltip(locales.ConnErrorDetail(s.ConnErr.Error()))
-			}
 		})
-		ui.Spacer(c)
-		on := s.Settings.Monitoring
-		label := ui.Text(c, locales.HeaderMonitoring())
-		if ui.Switch(c, &on).LabelledBy(label).Changed() {
-			a.ctrl.SetMonitoring(on, nil)
-		}
-		if primaryButton(c, iconUpload, locales.HeaderUploadNow()).FontWeight(600).Clicked() {
-			a.ctrl.CaptureNow()
-		}
+		status := ui.NewMemo(func() string {
+			st := a.state.Get()
+			if st.Active == nil {
+				return locales.ConnDisconnected()
+			}
+			return ConnLabel(st.Conn)
+		})
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Role(ui.RoleStatus).Label(status).Children(func() {
+			ui.Column().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(func() s.Color {
+				return ConnColor(a.state.Get().Conn)
+			}))
+			ui.Text(status).Style(s.TextColor(t.TextMuted)).Tooltip(func() string {
+				if err := a.state.Get().ConnErr; err != nil {
+					return locales.ConnErrorDetail(err.Error())
+				}
+				return ""
+			})
+		})
+		ui.Spacer()
+		on := follow(func() bool { return a.state.Get().Monitoring() })
+		label := ui.Text(locales.HeaderMonitoring())
+		ui.Switch(on, "").LabelledBy(label).OnChange(func() {
+			a.ctrl.SetMonitoring(on.Peek(), func(err error) {
+				if err != nil {
+					on.Set(a.ctrl.State().Monitoring())
+				}
+			})
+		})
+		primaryButton(iconUpload, locales.HeaderUploadNow()).Style(s.FontWeight(600)).OnClick(a.ctrl.CaptureNow)
 	})
 }
 
-// banners show the startup notice and the last error.
-func (a *App) banners(c *ui.Context, t *ui.Theme, s *core.State) {
-	msg := ""
-	switch {
-	case s.Notice != "":
-		msg = locales.StartupRecovered(s.Notice)
-	case s.LastError != "":
-		msg = locales.SomethingWrong(s.LastError)
-	}
-	if msg == "" {
-		return
-	}
-	ui.Row(c).Margin(12, 24, 0, 24).Padding(10, 14).Gap(12).Radius(t.Radius).AlignItems(ui.Center).
-		Background(t.Surface).Border(1, t.Warning).Role(ui.RoleAlert).Children(func() {
-		icon(c, iconTriangleAlert).TextColor(t.Warning).Shrink(0)
-		ui.Text(c, msg).Grow(1).Wrap()
-		if ui.Button(c, locales.Dismiss()).Clicked() {
-			a.ctrl.DismissNotice()
+func (a *App) banners() {
+	t := s.Palette
+	message := func() string {
+		st := a.state.Get()
+		if st.Notice != "" {
+			return locales.StartupRecovered(st.Notice)
 		}
+		if st.LastError != "" {
+			return locales.SomethingWrong(st.LastError)
+		}
+		return ""
+	}
+	ui.DynamicOn(message, func(msg string) {
+		if msg == "" {
+			return
+		}
+		ui.Row().Style(s.Margin(12, 24, 0, 24), s.Padding(10, 14), s.Gap(12), s.Radius(panelRadius), s.Align(s.Center),
+			s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Warning)).Role(ui.RoleAlert).Children(func() {
+			icon(iconTriangleAlert).Style(s.TextColor(t.Warning), s.NoShrink(true))
+			ui.Text(msg).Style(s.Grow(1))
+			ui.Button(locales.Dismiss()).OnClick(a.ctrl.DismissNotice)
+		})
 	})
 }
 
-// prompts are the host key and secret dialogs the Controller asks for,
-// and the quit confirmation.
-func (a *App) prompts(c *ui.Context, s *core.State) {
-	if ui.AlertDialog(c, &a.quitOpen, locales.QuitTitle(), locales.QuitMessage(a.quitCount), locales.Cancel(), locales.Quit()) == 1 {
-		if a.quitConfirm != nil {
-			a.quitConfirm()
+func (a *App) prompts() {
+	ui.AlertDialog(a.quitOpen, locales.QuitTitle(), func() string { return locales.QuitMessage(a.quitCount.Get()) },
+		ui.AlertButton{Label: locales.Cancel()},
+		ui.AlertButton{Label: locales.Quit(), OnClick: func() {
+			if a.quitConfirm != nil {
+				a.quitConfirm()
+			}
+		}})
+	// Mount once per request. A progress update must not reopen a
+	// dismissed prompt or replace a password being typed.
+	ui.DynamicOn(func() *core.HostKeyPrompt { return a.state.Get().HostKey }, func(hk *core.HostKeyPrompt) {
+		if hk == nil {
+			return
 		}
-	}
-	if hk := s.HostKey; hk != nil {
-		a.hostKeyOpen = true
-		e := hk.Err
-		server := hk.ProfileName
+		e, server := hk.Err, hk.ProfileName
 		var title, msg, action string
 		if e.Changed() {
 			title = locales.HostKeyChangedTitle(server)
@@ -265,41 +294,61 @@ func (a *App) prompts(c *ui.Context, s *core.State) {
 			msg = locales.HostKeyMessage(hostPort(e.Host, e.Port), e.KeyType(), e.Fingerprint())
 			action = locales.Trust()
 		}
-		switch ui.AlertDialog(c, &a.hostKeyOpen, title, msg, locales.Cancel(), action) {
-		case 1:
-			a.ctrl.TrustHostKey(nil)
-		case 0, ui.AlertDismissed:
-			a.ctrl.DismissHostKey()
-		}
-	}
-	if sp := s.SecretPrompt; sp != nil {
-		a.secretOpen = true
-		if ui.Modal(c, &a.secretOpen, func() {
-			title := locales.SecretPromptTitle(sp.ProfileName)
-			switch secret.Kind(sp.Kind) {
-			case secret.Passphrase:
-				title = locales.PassphrasePromptTitle(sp.ProfileName)
-			case secret.ProxyPassword:
-				title = locales.ProxyPasswordPromptTitle(sp.ProfileName)
+		open := ui.NewSignal(true)
+		confirmed := false
+		// Escape closes the alert without invoking a button.
+		ui.Watch(open.Get, func(on, _ bool) {
+			if !on && !confirmed {
+				a.ctrl.DismissHostKey()
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconKeyRound).Size(20, 20).TextColor(c.Theme().Accent)
-				Heading(c, title, 18)
-			})
-			ui.Text(c, locales.SecretPromptMessage()).Wrap().MaxWidth(360)
-			submitted := ui.TextInput(c, &a.secretValue).Password().AutoFocus().Label(title).Width(320).Submitted()
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, locales.Cancel()).Clicked() {
-					a.secretOpen = false
-					a.ctrl.DismissSecret()
-				}
-				if ui.PrimaryButton(c, locales.Connect()).Clicked() || submitted {
-					a.ctrl.ProvideSecret(sp.ProfileID, secret.Kind(sp.Kind), a.secretValue, nil)
-					a.secretValue, a.secretOpen = "", false
-				}
-			})
-		}).Dismissed() {
-			a.ctrl.DismissSecret()
+		})
+		ui.AlertDialog(open, title, msg, ui.AlertButton{Label: locales.Cancel()},
+			ui.AlertButton{Label: action, Destructive: e.Changed(), OnClick: func() {
+				confirmed = true
+				a.ctrl.TrustHostKey(nil)
+			}})
+	})
+	ui.DynamicOn(func() *core.SecretPrompt { return a.state.Get().SecretPrompt }, func(sp *core.SecretPrompt) {
+		if sp == nil {
+			return
 		}
-	}
+		kind := secret.Kind(sp.Kind)
+		title := locales.SecretPromptTitle(sp.ProfileName)
+		switch kind {
+		case secret.Passphrase:
+			title = locales.PassphrasePromptTitle(sp.ProfileName)
+		case secret.ProxyPassword:
+			title = locales.ProxyPasswordPromptTitle(sp.ProfileName)
+		}
+		open, value := ui.NewSignal(true), ui.NewSignal("")
+		submitted := false
+		connect := func() {
+			if !open.Peek() {
+				return
+			}
+			submitted = true
+			open.Set(false)
+			a.ctrl.ProvideSecret(sp.ProfileID, kind, value.Peek(), nil)
+			value.Set("")
+		}
+		ui.Watch(open.Get, func(on, _ bool) {
+			if !on && !submitted {
+				value.Set("")
+				a.ctrl.DismissSecret()
+			}
+		})
+		ui.Dialog(open, func(panel ui.Element) {
+			panel.Label(title)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(iconKeyRound).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
+				Heading(title, 18)
+			})
+			ui.Text(locales.SecretPromptMessage()).Style(s.MaxWidth(360))
+			ui.TextInput(value).Password(true).OnSubmit(connect).AutoFocus().Label(title).Style(s.Width(320))
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button(locales.Cancel()).OnClick(func() { open.Set(false) })
+				ui.PrimaryButton(locales.Connect()).OnClick(connect)
+			})
+		})
+	})
 }

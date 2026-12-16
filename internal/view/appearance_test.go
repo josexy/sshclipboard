@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/josexy/sshclipboard/internal/store"
@@ -21,13 +22,13 @@ func TestThemeSource(t *testing.T) {
 	}
 }
 
-func rgba(c ui.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
+func rgba(c s.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
 
 // Toggling dark changes the rendered background to the dark palette's.
 func TestDarkChangesBackground(t *testing.T) {
-	view := func(c *ui.Context) {
-		ApplyTheme(c)
-		ui.Column(c).Fill().Children(func() { ui.Text(c, "x") })
+	view := func() {
+		ApplyTheme()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { ui.Text("x") })
 	}
 	tt := ui.NewTester(view, 200, 120)
 	if got := tt.Image().RGBAAt(150, 100); got != rgba(LightPalette().Theme.Background) {

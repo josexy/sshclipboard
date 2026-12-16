@@ -236,8 +236,8 @@ func TestPreviewLoader(t *testing.T) {
 		if pc, ok := s.get(entry(2)); ok {
 			t.Fatalf("B shows A's result %+v", pc)
 		}
-		if s.has || s.content != (previewContent{}) {
-			t.Fatalf("A's result kept: %+v", s.content)
+		if s.content.Peek() != nil {
+			t.Fatalf("A's result kept: %+v", s.content.Peek())
 		}
 		s.finish(t, 2)
 		if pc, ok := s.get(entry(2)); !ok || pc.size != 2 {
@@ -274,8 +274,8 @@ func TestPreviewLoader(t *testing.T) {
 		s.get(entry(1))
 		s.finish(t, 1)
 		s.reset()
-		if s.has || s.content != (previewContent{}) {
-			t.Fatalf("reset kept %+v", s.content)
+		if s.content.Peek() != nil {
+			t.Fatalf("reset kept %+v", s.content.Peek())
 		}
 		s.release[1] = make(chan struct{})
 		if _, ok := s.get(entry(1)); ok {
@@ -291,7 +291,7 @@ func TestPreviewLoader(t *testing.T) {
 		s.get(entry(1))
 		s.reset()
 		s.finish(t, 1)
-		if s.has {
+		if s.content.Peek() != nil {
 			t.Fatal("result kept after reset")
 		}
 	})

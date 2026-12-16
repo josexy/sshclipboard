@@ -17,6 +17,23 @@ import (
 	"github.com/josexy/sshclipboard/internal/store"
 )
 
+func selectedIndex(a *App) int {
+	return entryIndex(a.state.Peek().History, a.activity.selected.Peek())
+}
+
+// Read the clipped rows from the accessibility tree. These tests give
+// each history entry a distinct name.
+func firstVisibleRow(t *testing.T, tt *ui.Tester, a *App) int {
+	t.Helper()
+	for i, e := range a.state.Peek().History {
+		if row, ok := tt.AccessByRole(ui.RoleRow, e.OriginalName); ok && row.Bounds.H > 0 {
+			return i
+		}
+	}
+	t.Fatal("no visible history row")
+	return -1
+}
+
 func TestActivityShowsHistory(t *testing.T) {
 	f := newFake()
 	_, tt := newTester(t, f)
@@ -31,6 +48,69 @@ func TestActivityShowsHistory(t *testing.T) {
 	f.edit(func(s *core.State) { s.Summary.Uploaded = 2 })
 	tt.Frame()
 	hasText(t, tt, "2 files uploaded")
+}
+
+func TestActivityThumbnailPublishedWithoutNewSnapshot(t *testing.T) {
+	f := newFake()
+	a, tt := newTester(t, f)
+	redraws := make(chan func(), 1)
+	a.thumbs.redraw = func(fn func()) { redraws <- fn }
+	path := writePNG(t, 40, 22)
+	f.edit(func(st *core.State) {
+		st.History = slices.Clone(st.History)
+		st.History[0].ThumbPath = path
+	})
+	tt.Frame()
+	snapshot := a.state.Peek()
+	select {
+	case publish := <-redraws:
+		publish()
+	case <-time.After(5 * time.Second):
+		t.Fatal("thumbnail did not finish")
+	}
+	tt.Frame()
+	if img, ok := tt.AccessByRole(ui.RoleImage, "image.png"); !ok || img.Bounds.H != 28 {
+		t.Errorf("thumbnail missing or incorrectly sized: %+v", img.Bounds)
+	}
+	if snapshot != a.state.Peek() {
+		t.Error("loading a thumbnail replaced the controller snapshot")
+	}
+}
+
+func TestActivityLocalActionsFollowExplorerChanges(t *testing.T) {
+	f := newFake()
+	path := writePNG(t, 8, 8)
+	f.edit(func(st *core.State) {
+		st.History = []store.HistoryEntry{{ID: 1, Kind: store.KindImage, OriginalName: "image.png", LocalPath: path}}
+		st.HistoryTotal = 1
+	})
+	a, tt := newTester(t, f)
+	a.plat.ShowInFolder = func(string) {}
+	check := func(exists bool) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			tt.Frame()
+			if err := tt.RightClick("image.png"); err != nil {
+				t.Fatal(err)
+			}
+			menu := tt.Menu()
+			tt.CloseMenu()
+			if slices.Contains(menu, "Open file") == exists && slices.Contains(menu, "Show in folder") == exists {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("file exists = %v, menu = %v", exists, menu)
+			}
+		}
+	}
+	check(true)
+	tt.SetWindowActive(false)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetWindowActive(true)
+	check(false)
 }
 
 // Spec "Search by remote path": the filter goes to the Controller.
@@ -93,7 +173,7 @@ func TestActivityPagination(t *testing.T) {
 	hasText(t, tt, "file-26.txt")
 	checkButton("Previous page", false)
 	checkButton("Next page", true)
-	if a.activity.selected != -1 || tt.HasText("file-01.txt") {
+	if selectedIndex(a) != -1 || tt.HasText("file-01.txt") {
 		t.Fatalf("first page selection remained after flipping: %q", tt.Texts())
 	}
 
@@ -140,9 +220,9 @@ func TestActivityTableScrollsIndependently(t *testing.T) {
 				s.HistoryTotal = len(s.History) + 1
 			})
 			a, tt := newTester(t, f)
-			tt.SetSize(size.w, size.h)
+			tt.Resize(float32(size.w), float32(size.h))
 			click(t, tt, "image.png")
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			table, ok := tt.AccessByRole(ui.RoleTable, "Activity")
 			if !ok || table.Bounds.H <= 32 {
 				t.Fatalf("table has no room for rows: %+v", table.Bounds)
@@ -164,23 +244,23 @@ func TestActivityTableScrollsIndependently(t *testing.T) {
 				}
 			}
 			r := table.Bounds
-			first, _ := a.activity.list.Visible()
+			first := firstVisibleRow(t, tt, a)
 			// Grab the thumb near the top of the row viewport at the
 			// table's right edge, starting with the pointer away.
 			x, y := r.X+r.W-6, r.Y+44
-			tt.Press(x, y)
-			if after, _ := a.activity.list.Visible(); after != first {
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			if after := firstVisibleRow(t, tt, a); after != first {
 				t.Fatalf("pressing the thumb jumped from row %d to %d", first, after)
 			}
-			tt.Move(x, y+r.H/3)
-			tt.Release(x, y+r.H/3)
-			if after, _ := a.activity.list.Visible(); after <= first {
+			tt.MoveTo(ui.Point{X: x, Y: y + r.H/3})
+			tt.Release(ui.Point{X: x, Y: y + r.H/3})
+			if after := firstVisibleRow(t, tt, a); after <= first {
 				t.Fatalf("dragging the right scrollbar left the first visible row at %d", after)
 			}
 			checkFixed()
-			tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, -5000)
+			tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, -5000, true, 0)
 			tt.Advance(time.Second)
-			if after, _ := a.activity.list.Visible(); after != 0 {
+			if after := firstVisibleRow(t, tt, a); after != 0 {
 				t.Fatalf("wheel did not scroll the table to the top: first row %d", after)
 			}
 			checkFixed()
@@ -212,8 +292,8 @@ func TestActivityScrollsToNewClipboardCaptureOnce(t *testing.T) {
 	r := table.Bounds
 	scrollDown := func() int {
 		t.Helper()
-		tt.Scroll(r.X+r.W/2, r.Y+r.H/2, 0, 450)
-		first, _ := a.activity.list.Visible()
+		tt.Scroll(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 450)
+		first := firstVisibleRow(t, tt, a)
 		if first <= 0 {
 			t.Fatalf("did not scroll down: first row %d", first)
 		}
@@ -227,7 +307,7 @@ func TestActivityScrollsToNewClipboardCaptureOnce(t *testing.T) {
 		s.HistoryArrival++
 	})
 	tt.Frame()
-	if first, _ := a.activity.list.Visible(); first != 0 {
+	if first := firstVisibleRow(t, tt, a); first != 0 {
 		t.Fatalf("new capture left the first visible row at %d", first)
 	}
 	hasText(t, tt, "new-clipboard.txt")
@@ -238,7 +318,7 @@ func TestActivityScrollsToNewClipboardCaptureOnce(t *testing.T) {
 		s.History[0].Status = store.StatusUploading
 	})
 	tt.Frame()
-	if after, _ := a.activity.list.Visible(); after != first {
+	if after := firstVisibleRow(t, tt, a); after != first {
 		t.Fatalf("status refresh moved the first visible row from %d to %d", first, after)
 	}
 }
@@ -287,7 +367,7 @@ func TestActivityLiveStatus(t *testing.T) {
 		s.Uploading = 1
 		s.Progress = map[int64]core.Progress{7: {Sent: 6 << 20, Total: 20 << 20, Speed: 2.1 * 1024 * 1024}}
 	})
-	tt.Frame() // what Window.Update does after notify
+	tt.Frame()
 	hasText(t, tt, "Uploading")
 	// Spec "Progress shown": a percentage and a speed.
 	hasText(t, tt, "30% · 2.1 MB/s")
@@ -303,8 +383,8 @@ func TestActivityLiveStatus(t *testing.T) {
 	tt.Frame()
 	hasText(t, tt, "Uploaded")
 	hasText(t, tt, "/home/alice/clipboard/big.iso")
-	if a.activity.selected != 1 {
-		t.Fatalf("selected row = %d, want the moved upload", a.activity.selected)
+	if selectedIndex(a) != 1 {
+		t.Fatalf("selected row = %d, want the moved upload", selectedIndex(a))
 	}
 	tt.Key(ui.Shift, ui.KeyF10)
 	if menu := tt.Menu(); !slices.Equal(menu, []string{"Copy remote path", "Delete"}) {
@@ -369,7 +449,7 @@ func TestActivityContextMenuInCellPadding(t *testing.T) {
 			}
 			// The last DIP of the row is below the contents of every cell,
 			// including the empty size and remote path cells.
-			tt.RightClickAt(header.Bounds.X+header.Bounds.W/2, row.Bounds.Y+row.Bounds.H-1)
+			tt.RightClickAt(ui.Point{X: header.Bounds.X + header.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H - 1})
 			if menu := tt.Menu(); !slices.Equal(menu, []string{"Preview", "Upload anyway", "Delete"}) {
 				t.Fatalf("menu %q, want text.txt actions", menu)
 			}
@@ -710,7 +790,7 @@ func TestPreviewLayout(t *testing.T) {
 			t.Run(fmt.Sprintf("%s %dx%d", row, size.w, size.h), func(t *testing.T) {
 				f := newFake()
 				_, tt, ps := newPreviewTester(t, f)
-				tt.SetSize(size.w, size.h)
+				tt.Resize(float32(size.w), float32(size.h))
 				ps.set(2, previewContent{text: ui.NewTextBuffer(strings.Repeat("a line of text\n", 400)), size: 6000})
 				click(t, tt, row)
 				tt.Key(0, ui.KeySpace)
@@ -761,11 +841,11 @@ func TestPreviewNotForFiles(t *testing.T) {
 		tt.Key(0, ui.KeySpace)
 		wantNoPreview(t, tt)
 	}
-	if first, _ := a.activity.list.Visible(); first != 0 {
+	if first := firstVisibleRow(t, tt, a); first != 0 {
 		t.Errorf("Space scrolled the table to row %d", first)
 	}
-	if a.activity.selected != 0 || ps.readCount() != 0 {
-		t.Errorf("selected %d, %d reads", a.activity.selected, ps.readCount())
+	if selectedIndex(a) != 0 || ps.readCount() != 0 {
+		t.Errorf("selected %d, %d reads", selectedIndex(a), ps.readCount())
 	}
 	wantTableFocus(t, tt, "diagram-00.png")
 }
@@ -775,12 +855,12 @@ func TestPreviewNothingSelected(t *testing.T) {
 	f := newFake()
 	a, tt, _ := newPreviewTester(t, f)
 	click(t, tt, "image.png")
-	a.activity.list.Choose(-1)
+	a.activity.selected.Set(0)
 	tt.Frame()
 	wantTableFocus(t, tt, "")
 	tt.Key(0, ui.KeySpace)
 	wantNoPreview(t, tt)
-	if a.activity.previewOpen {
+	if a.activity.previewOpen.Peek() {
 		t.Error("preview open with nothing selected")
 	}
 }
@@ -791,26 +871,26 @@ func TestPreviewHoldingSpace(t *testing.T) {
 	f := newFake()
 	_, tt, _ := newPreviewTester(t, f)
 	click(t, tt, "image.png")
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	wantPreview(t, tt, "image.png")
 	for range 5 {
 		tt.KeyRepeat(0, ui.KeySpace)
 		wantPreview(t, tt, "image.png")
 	}
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyUp(0, ui.KeySpace)
 	wantPreview(t, tt, "image.png")
 	tt.Key(0, ui.KeySpace)
 	wantNoPreview(t, tt)
 	// Held again on the table, the repeats don't open it again.
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	wantPreview(t, tt, "image.png")
-	tt.KeyUp(ui.KeySpace)
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyUp(0, ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	wantNoPreview(t, tt)
 	tt.KeyRepeat(0, ui.KeySpace)
 	tt.KeyRepeat(0, ui.KeySpace)
 	wantNoPreview(t, tt)
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyUp(0, ui.KeySpace)
 }
 
 // Specs "Next entry", "Browse onto a file entry" and "Edge of the page".
@@ -822,8 +902,8 @@ func TestPreviewBrowse(t *testing.T) {
 	ps.load(t, tt)
 	tt.Key(0, ui.KeyDown)
 	wantPreview(t, tt, "text.txt")
-	if a.activity.selected != 1 {
-		t.Fatalf("selected %d, want the second row", a.activity.selected)
+	if selectedIndex(a) != 1 {
+		t.Fatalf("selected %d, want the second row", selectedIndex(a))
 	}
 	ps.load(t, tt)
 	if text, _ := previewedText(tt, "text.txt"); text != previewText {
@@ -837,16 +917,16 @@ func TestPreviewBrowse(t *testing.T) {
 	tt.KeyRepeat(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	wantPreview(t, tt, "report.pdf")
-	if a.activity.selected != 2 {
-		t.Errorf("Down past the last row selected %d", a.activity.selected)
+	if selectedIndex(a) != 2 {
+		t.Errorf("Down past the last row selected %d", selectedIndex(a))
 	}
 
 	tt.Key(0, ui.KeyUp)
 	tt.KeyRepeat(0, ui.KeyUp)
 	tt.KeyRepeat(0, ui.KeyUp)
 	wantPreview(t, tt, "image.png")
-	if a.activity.selected != 0 {
-		t.Errorf("Up past the first row selected %d", a.activity.selected)
+	if selectedIndex(a) != 0 {
+		t.Errorf("Up past the first row selected %d", selectedIndex(a))
 	}
 	ps.load(t, tt)
 	if _, ok := tt.AccessByRole(ui.RoleImage, "image.png"); !ok {
@@ -887,8 +967,8 @@ func TestPreviewFastBrowsing(t *testing.T) {
 		tt.Key(0, ui.KeyDown)
 	}
 	wantPreview(t, tt, "note-3.txt")
-	if a.activity.selected != 3 {
-		t.Fatalf("selected %d", a.activity.selected)
+	if selectedIndex(a) != 3 {
+		t.Fatalf("selected %d", selectedIndex(a))
 	}
 	check := func(final bool) {
 		t.Helper()
@@ -944,11 +1024,11 @@ func TestPreviewClose(t *testing.T) {
 			case "Close button":
 				click(t, tt, "Close preview")
 			case "outside click":
-				tt.ClickAt(5, 5)
+				tt.ClickAt(ui.Point{X: 5, Y: 5})
 			}
 			wantNoPreview(t, tt)
 			wantTableFocus(t, tt, "text.txt")
-			if a.preview.has || a.preview.wants {
+			if a.preview.content.Peek() != nil || a.preview.wants {
 				t.Error("closing kept the preview's content")
 			}
 			// It opens again on the row it was closed on.
@@ -982,9 +1062,9 @@ func TestPreviewTextKeyboard(t *testing.T) {
 	tt.SetClipboard("")
 	r, _ := tt.AccessByRole(ui.RoleTextField, "text.txt")
 	x, y := r.Bounds.X+2, r.Bounds.Y+18
-	tt.Press(x, y)
-	tt.Move(r.Bounds.X+r.Bounds.W-20, y)
-	tt.Release(r.Bounds.X+r.Bounds.W-20, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: r.Bounds.X + r.Bounds.W - 20, Y: y})
+	tt.Release(ui.Point{X: r.Bounds.X + r.Bounds.W - 20, Y: y})
 	tt.Key(ui.Cmd, ui.KeyC)
 	if got := tt.Clipboard(); got != "first line" {
 		t.Errorf("selecting the first line copied %q", got)
@@ -1002,8 +1082,8 @@ func TestPreviewTextKeyboard(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyDown)
 	wantPreview(t, tt, "report.pdf")
-	if a.activity.selected != 2 {
-		t.Errorf("selected %d", a.activity.selected)
+	if selectedIndex(a) != 2 {
+		t.Errorf("selected %d", selectedIndex(a))
 	}
 	// The text went with its entry: the focus is on Close, and the keys
 	// still browse.
@@ -1047,7 +1127,7 @@ func TestPreviewFollowsHistory(t *testing.T) {
 		tt.Frame()
 		wantNoPreview(t, tt)
 		wantTableFocus(t, tt, "")
-		if a.activity.previewOpen {
+		if a.activity.previewOpen.Peek() {
 			t.Error("preview still open")
 		}
 	})
@@ -1069,8 +1149,8 @@ func TestPreviewFollowsHistory(t *testing.T) {
 		if text, _ := previewedText(tt, "text.txt"); text != previewText {
 			t.Errorf("preview shows %q", text)
 		}
-		if a.activity.selected != 2 || ps.readCount() != reads {
-			t.Errorf("selected %d, %d reads, want row 2 and no new read", a.activity.selected, ps.readCount()-reads)
+		if selectedIndex(a) != 2 || ps.readCount() != reads {
+			t.Errorf("selected %d, %d reads, want row 2 and no new read", selectedIndex(a), ps.readCount()-reads)
 		}
 	})
 	t.Run("page changed", func(t *testing.T) {
@@ -1105,8 +1185,8 @@ func TestPreviewFromMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantPreview(t, tt, "text.txt")
-	if a.activity.selected != 1 {
-		t.Errorf("selected %d, want text.txt's row", a.activity.selected)
+	if selectedIndex(a) != 1 {
+		t.Errorf("selected %d, want text.txt's row", selectedIndex(a))
 	}
 	ps.load(t, tt)
 	if text, _ := previewedText(tt, "text.txt"); text != previewText {

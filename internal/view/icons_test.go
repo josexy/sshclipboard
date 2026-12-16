@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,12 +32,15 @@ func TestIconsDeclaredAndDrawn(t *testing.T) {
 		if w, h := svg.Size(); w != 24 || h != 24 {
 			t.Errorf("%s is %v×%v, want 24×24", name, w, h)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(pal.Theme.Background).Children(func() {
-				ui.Icon(c, svg).Size(24, 24).TextColor(pal.Theme.Text)
+		tt := ui.NewTester(func() {
+
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(pal.Theme.Background)).Children(func() {
+
+				ui.Icon(svg).Style(s.Width(24), s.Height(24), s.TextColor(pal.Theme.Text))
 			})
 		}, 32, 32)
 		im, ink := tt.Image(), 0
+		tt.Close()
 		for i := 0; i < len(im.Pix); i += 4 {
 			if im.Pix[i] < 128 {
 				ink++

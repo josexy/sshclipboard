@@ -8,6 +8,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/josexy/sshclipboard/internal/clipwatch"
@@ -93,10 +94,11 @@ func run() error {
 			tray.SetMenu(mygo.NewMenu(trayMenu(m, actions)))
 		}
 	}
-	// notify runs the Controller's updates on the main thread and redraws.
+	// Publish the latest immutable snapshot to both surfaces in one UI update.
 	notify := func(fn func()) {
 		win.Update(func() {
 			fn()
+			app.Sync()
 			updateTray()
 		})
 	}
@@ -229,16 +231,16 @@ func platform(dataDir string, win func() *mygo.Window) view.Platform {
 
 // fatalView says why the app can't start, as a database from a newer
 // version.
-func fatalView(err error) func(c *ui.Context) {
+func fatalView(err error) func() {
 	msg := locales.SomethingWrong(err.Error())
 	if errors.Is(err, store.ErrNewerSchema) {
 		msg = locales.StartupNewer(err.Error())
 	}
-	return func(c *ui.Context) {
-		view.ApplyTheme(c)
-		ui.Column(c).Fill().Padding(24).Gap(12).Children(func() {
-			view.Heading(c, locales.AppName(), 20)
-			ui.Text(c, msg).Wrap().Role(ui.RoleAlert)
+	return func() {
+		view.ApplyTheme()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(12)).Children(func() {
+			view.Heading(locales.AppName(), 20)
+			ui.Text(msg).Role(ui.RoleAlert)
 		})
 	}
 }

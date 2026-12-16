@@ -4,50 +4,38 @@ import (
 	"net"
 	"os"
 	"strconv"
-	"sync"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// thumbCache decodes thumbnails off the main thread, so a build pass never
-// reads files: get returns nil until the bitmap is ready, then redraws.
+// Cache work and its result together. Only the window thread touches the
+// map and signals. An unreadable file keeps its nil result.
 type thumbCache struct {
 	redraw  func(func())
-	mu      sync.Mutex
-	bitmaps map[string]*ui.Bitmap
-	loading map[string]bool
+	bitmaps map[string]*ui.Signal[*ui.Bitmap]
 }
 
 func newThumbCache(redraw func(func())) *thumbCache {
-	return &thumbCache{redraw: redraw, bitmaps: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
+	return &thumbCache{redraw: redraw, bitmaps: make(map[string]*ui.Signal[*ui.Bitmap])}
 }
 
-func (tc *thumbCache) get(path string) *ui.Bitmap {
-	if path == "" {
+func (tc *thumbCache) get(path string) *ui.Signal[*ui.Bitmap] {
+	if path == "" || tc.redraw == nil {
 		return nil
 	}
-	tc.mu.Lock()
-	defer tc.mu.Unlock()
-	if b, ok := tc.bitmaps[path]; ok {
-		return b
+	if result := tc.bitmaps[path]; result != nil {
+		return result
 	}
-	if tc.loading[path] || tc.redraw == nil {
-		return nil
-	}
-	tc.loading[path] = true
+	result := ui.NewSignal[*ui.Bitmap](nil)
+	tc.bitmaps[path] = result
 	go func() {
-		var b *ui.Bitmap
 		if data, err := os.ReadFile(path); err == nil {
-			b, _ = ui.DecodeBitmap(data)
+			if bitmap, err := ui.DecodeBitmap(data); err == nil {
+				tc.redraw(func() { result.Set(bitmap) })
+			}
 		}
-		tc.redraw(func() {
-			tc.mu.Lock()
-			tc.bitmaps[path] = b // nil: no thumbnail, don't retry
-			delete(tc.loading, path)
-			tc.mu.Unlock()
-		})
 	}()
-	return nil
+	return result
 }
 
 func hostPort(host string, port int) string { return net.JoinHostPort(host, strconv.Itoa(port)) }
