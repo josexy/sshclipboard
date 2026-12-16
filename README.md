@@ -21,6 +21,12 @@ The main window, in each theme:
 **Appearance** in Settings switches between Light, Dark, and System, which
 follows Windows.
 
+**Settings → General → Language** defaults to **System**. SSHClipboard uses
+the first supported Windows display language, falling back to English.
+Choose **English** or **简体中文** (Simplified Chinese) to override it.
+The change takes effect immediately, including in the tray and new
+notifications, and stays in effect after a restart.
+
 ## What it does
 
 - **Watches the clipboard** for screenshots, images, copied files, and text.
@@ -94,6 +100,10 @@ header or the tray menu.
 
 ## Defaults
 
+The table shows the English rule names. New installations name the two
+rules in the system's matched language. Changing the display language
+keeps existing names and history intact.
+
 | Setting | Default |
 |---------|---------|
 | Monitoring | On |
@@ -116,6 +126,7 @@ header or the tray menu.
 | Shell-quote paths | On |
 | Notifications | Errors only |
 | Appearance | System |
+| Language | System |
 | Close to tray | On |
 | Start at login | Off |
 | History kept | 1000 entries, 30 days |

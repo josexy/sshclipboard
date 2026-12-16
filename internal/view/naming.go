@@ -17,7 +17,7 @@ type namingVM struct{ edits [3]*namingEdit }
 type namingEdit struct {
 	template                  *ui.Signal[string]
 	lower, underscores, saved *ui.Signal[bool]
-	err                       *ui.Signal[string]
+	err                       *ui.Signal[error]
 }
 
 func (a *App) namingPage() {
@@ -34,7 +34,7 @@ func (a *App) namingPage() {
 			n := a.state.Peek().NamingOf(kind)
 			a.naming.edits[i] = &namingEdit{
 				template: ui.NewSignal(n.Template), lower: ui.NewSignal(n.Lowercase), underscores: ui.NewSignal(n.SpacesToUnderscore),
-				saved: ui.NewSignal(false), err: ui.NewSignal(""),
+				saved: ui.NewSignal(false), err: ui.NewSignalFunc[error](nil, nil),
 			}
 		}
 		a.namingForm(kind, a.naming.edits[i])
@@ -42,7 +42,7 @@ func (a *App) namingPage() {
 }
 
 func (a *App) namingForm(kind store.Kind, ed *namingEdit) {
-	title, t := kindLabel(kind), s.Palette
+	title, t := func() string { return kindLabel(kind) }, s.Palette
 	type parsed struct {
 		template *naming.Template
 		message  string
@@ -52,7 +52,7 @@ func (a *App) namingForm(kind store.Kind, ed *namingEdit) {
 		return parsed{tm, ErrorText(err)}
 	})
 	invalid := func() bool { return validated.Get().message != "" }
-	changed := func() { ed.saved.Set(false); ed.err.Set("") }
+	changed := func() { ed.saved.Set(false); ed.err.Set(nil) }
 	preview := func() string {
 		p := validated.Get()
 		if p.template == nil {
@@ -75,22 +75,22 @@ func (a *App) namingForm(kind store.Kind, ed *namingEdit) {
 			ui.Text(title).Style(s.FontWeight(s.Bold))
 		})
 		ui.Field(locales.FieldTemplate(), func() {
-			ui.TextInput(ed.template).OnChange(changed).Style(s.Width(360)).Label(title + " " + locales.FieldTemplate())
+			ui.TextInput(ed.template).OnChange(changed).Style(s.Width(360)).Label(func() string { return locales.TemplateFor(title()) })
 		}).Error(func() string {
 			if invalid() {
 				return validated.Get().message
 			}
-			return ed.err.Get()
+			return ErrorText(ed.err.Get())
 		})
 		ui.Show(func() bool { return !invalid() }, func() {
 			ui.Text(preview).Style(s.TextColor(t.TextMuted)).Role(ui.RoleStatus)
 		})
 		ui.Row().Style(s.Gap(16), s.Align(s.Center)).Children(func() {
-			ui.Checkbox(ed.lower, locales.Lowercase()).Label(locales.Lowercase() + ": " + title).OnChange(changed)
-			ui.Checkbox(ed.underscores, locales.SpacesToUnderscore()).Label(locales.SpacesToUnderscore() + ": " + title).OnChange(changed)
+			ui.Checkbox(ed.lower, locales.Lowercase()).Label(func() string { return locales.ActionFor(locales.Lowercase(), title()) }).OnChange(changed)
+			ui.Checkbox(ed.underscores, locales.SpacesToUnderscore()).Label(func() string { return locales.ActionFor(locales.SpacesToUnderscore(), title()) }).OnChange(changed)
 			ui.Spacer()
 			ui.Show(ed.saved, func() { iconText(iconCheck, locales.Saved(), t.Success) })
-			button(iconSave, locales.Save()).Label(locales.Save() + ": " + title).Disabled(invalid).OnClick(func() {
+			button(iconSave, locales.Save()).Label(func() string { return locales.ActionFor(locales.Save(), title()) }).Disabled(invalid).OnClick(func() {
 				n := draft()
 				a.ctrl.SaveNaming(n, func(err error) {
 					if n != draft() {
@@ -99,11 +99,11 @@ func (a *App) namingForm(kind store.Kind, ed *namingEdit) {
 					var fe core.FieldErrors
 					switch {
 					case errors.As(err, &fe):
-						ed.err.Set(ErrorText(fe["template"]))
+						ed.err.Set(fe["template"])
 					case err != nil:
-						ed.err.Set(locales.SomethingWrong(err.Error()))
+						ed.err.Set(err)
 					default:
-						ed.err.Set("")
+						ed.err.Set(nil)
 						ed.saved.Set(true)
 					}
 				})

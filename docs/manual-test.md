@@ -2,8 +2,8 @@
 
 Run this on a **Windows 11** machine against a **Linux** server reachable over
 SSH, with a build from `go tool mygo build -platform windows/amd64` (or
-`windows/arm64` on an Arm PC). Start each run from a fresh database: quit the
-app and delete `%APPDATA%\SSHClipboard\sshclipboard.db`.
+`windows/arm64` on an Arm PC). Use a separate test account with a fresh
+database. The checklist uses the English control names.
 
 The automated tests cover the logic behind every item (`go test ./...`); these
 steps check what only a real desktop can: the Windows clipboard, the tray,
@@ -52,6 +52,20 @@ the date and the build's version.
 | 20 | Copy a 4K screenshot and a text of about 5 MB, and copy a PNG file in File Explorer. In Activity, select the screenshot and press **Space**; press **Up** and **Down** to browse onto the text and the file. In the text, select a line with the mouse and press **Ctrl+C**, then **Tab** into the text, **Ctrl+A**, **Ctrl+C**. Close with **Space**, open again, and close with **Esc**. Repeat at 150% display scale, in light and dark. | The dialog opens at once and the screenshot appears whole, scaled to fit, with "3840 × 2160" and its size. The text shows its beginning with "Showing the first 1 MB of 5 MB"; the file shows "Files have no preview". Each copy puts the text on the clipboard, and no new entry appears in Activity. Space and Esc close it with the table focused on the same row. At 150% and in both themes the image is sharp and nothing is clipped. | |
 | 21 | During a large upload, edit a server name. Pause and resume monitoring from the tray, then return to Activity. | Progress updates leave the field focused and its draft intact. The header follows the tray. Activity shows the current upload progress or its final status. | |
 | 22 | On a new server's host key prompt, press **Esc**. Try the connection again. | The prompt closes, the upload keeps waiting, and the next connection still asks for approval. | |
+
+## Display language
+
+Use a test server and non-sensitive clipboard data. Run the checks in both
+directions between **English** and **简体中文**. Use **Settings → General →
+Language** or **设置 → 常规 → 语言**. Record each result with the build above.
+
+| # | Steps | Expected | Result |
+|---|-------|----------|--------|
+| 23 | Launch a fresh test account with Simplified Chinese preferred, then one with English preferred. Also check a preference list with only an unsupported language. | System (跟随系统) is selected. The window, tray and first two rule names match the first supported language. With no match, the app uses English. | |
+| 24 | With monitoring on, use Tab and the arrow keys to choose a different language and press Enter. Hover over the tray icon and open its menu. Switch back. | The open page, sidebar, tooltip and menu change immediately. The selector retains focus, the active server stays checked and monitoring keeps running. | |
+| 25 | Choose a fixed language, quit and relaunch, then start hidden at login. Open the window from the tray. Return to System and change the Windows display preference. | Even before opening the window, the tray uses the saved choice. The window matches. System follows the new preference when Windows reports it, including after signing in again. | |
+| 26 | Set notifications to All and start a large test upload. Switch languages during transfer. Click the completion notification. Repeat with an unreachable test server. | The upload finishes once. The notification uses the new language, with the same name and path as Activity. Copied text follows the original template. Both notifications open Activity. A failure keeps the original server detail. | |
+| 27 | Edit a server's authentication and conflict policy, change language and return to the editor. Browse all pages and open a preview at 860 × 560 with 150% Windows scaling in both themes. | Draft choices, rules and history names stay intact. Chinese glyphs, labels and focus rings are readable. Controls remain usable with the keyboard and no required text is clipped. | |
 
 ## Notes
 

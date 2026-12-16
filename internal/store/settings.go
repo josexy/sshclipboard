@@ -25,6 +25,19 @@ const (
 	AppearanceDark   Appearance = "dark"
 )
 
+// Language is the saved preference, independent of the current OS language.
+type Language string
+
+const (
+	LanguageSystem  Language = "system"
+	LanguageEnglish Language = "en"
+	LanguageChinese Language = "zh-Hans"
+)
+
+func (l Language) valid() bool {
+	return l == LanguageSystem || l == LanguageEnglish || l == LanguageChinese
+}
+
 // NotifyPolicy says which outcomes show a system notification.
 type NotifyPolicy string
 
@@ -43,6 +56,7 @@ type Settings struct {
 	DefaultAction          Action       `json:"default_action"`
 	ActiveProfile          int64        `json:"active_profile"` // 0: none
 	Appearance             Appearance   `json:"appearance"`
+	Language               Language     `json:"language"`
 	Notifications          NotifyPolicy `json:"notifications"`
 	RetentionCount         int          `json:"retention_count"`
 	RetentionDays          int          `json:"retention_days"`
@@ -62,6 +76,7 @@ const (
 	KeyDefaultAction          = "default_action"
 	KeyActiveProfile          = "active_profile"
 	KeyAppearance             = "appearance"
+	KeyLanguage               = "language"
 	KeyNotifications          = "notifications"
 	KeyRetentionCount         = "retention_count"
 	KeyRetentionDays          = "retention_days"
@@ -84,6 +99,7 @@ func DefaultSettings() Settings {
 		ConfidentialProtection: true,
 		DefaultAction:          ActionUpload,
 		Appearance:             AppearanceSystem,
+		Language:               LanguageSystem,
 		Notifications:          NotifyErrors,
 		RetentionCount:         1000,
 		RetentionDays:          30,
@@ -117,8 +133,16 @@ func (r SettingsRepo) Load(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	for _, row := range rows.Values {
-		if _, known := m[str(row[0])]; known {
-			m[str(row[0])] = json.RawMessage(str(row[1]))
+		key, value := str(row[0]), json.RawMessage(str(row[1]))
+		if key == KeyLanguage {
+			// A future version may have added a language we don't ship.
+			var lang Language
+			if json.Unmarshal(value, &lang) != nil || !lang.valid() {
+				continue
+			}
+		}
+		if _, known := m[key]; known {
+			m[key] = value
 		}
 	}
 	b, err := json.Marshal(m)
@@ -150,8 +174,12 @@ func (r SettingsRepo) Set(ctx context.Context, key string, value any) error {
 	// rather than at the next Load.
 	m[key] = b
 	probe, _ := json.Marshal(m)
-	if err := json.Unmarshal(probe, new(Settings)); err != nil {
+	var next Settings
+	if err := json.Unmarshal(probe, &next); err != nil {
 		return fmt.Errorf("settings: %s: %w", key, err)
+	}
+	if !next.Language.valid() {
+		return fmt.Errorf("settings: unsupported language %q", next.Language)
 	}
 	_, err = r.s.db.Execute(ctx,
 		"INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -170,6 +198,9 @@ func (r SettingsRepo) Save(ctx context.Context, s Settings) error {
 }
 
 func settingsStatements(s Settings) ([]sqlite.Statement, error) {
+	if !s.Language.valid() {
+		return nil, fmt.Errorf("settings: unsupported language %q", s.Language)
+	}
 	m, err := settingsMap(s)
 	if err != nil {
 		return nil, err

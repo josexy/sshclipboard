@@ -56,7 +56,7 @@ func TestAuthPasswordErrors(t *testing.T) {
 	}
 	_, err = (&Config{Secrets: fakeSecrets{secret.Password: "wrong"}, KnownHosts: trusting(s)}).Dial(bg, target(s, store.AuthPassword))
 	var de *DialError
-	if !errors.As(err, &de) || de.Step != StepAuth {
+	if !errors.As(err, &de) || de.Step != StepAuth || !errors.Is(err, ErrAuthRejected) {
 		t.Errorf("wrong password: %v", err)
 	}
 }

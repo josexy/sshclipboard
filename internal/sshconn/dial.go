@@ -176,13 +176,16 @@ func (c *Config) Dial(ctx context.Context, t Target) (*Conn, error) {
 	return conn, nil
 }
 
+// ErrAuthRejected lets the app describe a rejected login in its display language.
+var ErrAuthRejected = errors.New("authentication failed: the server rejected the credentials")
+
 func classifyHandshake(err error) error {
 	var hk *HostKeyError
 	switch {
 	case errors.As(err, &hk):
 		return &DialError{Step: StepHostKey, Err: hk}
 	case strings.Contains(err.Error(), "unable to authenticate"):
-		return &DialError{Step: StepAuth, Err: errors.New("authentication failed: the server rejected the credentials")}
+		return &DialError{Step: StepAuth, Err: ErrAuthRejected}
 	}
 	return &DialError{Step: StepConnect, Err: err}
 }

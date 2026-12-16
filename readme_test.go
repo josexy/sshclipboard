@@ -77,6 +77,7 @@ func TestReadme(t *testing.T) {
 		"Shell-quote paths":             onOff(p.ShellQuote),
 		"Notifications":                 map[store.NotifyPolicy]string{store.NotifyErrors: "Errors only", store.NotifyAll: "All", store.NotifyOff: "Off"}[s.Notifications],
 		"Appearance":                    map[store.Appearance]string{store.AppearanceSystem: "System"}[s.Appearance],
+		"Language":                      map[store.Language]string{store.LanguageSystem: "System"}[s.Language],
 		"Close to tray":                 onOff(s.CloseToTray),
 		"Start at login":                onOff(s.StartAtLogin),
 		"History kept":                  fmt.Sprintf("%d entries, %d days", s.RetentionCount, s.RetentionDays),

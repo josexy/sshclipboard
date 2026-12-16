@@ -6,8 +6,10 @@ import (
 	"log"
 	"path/filepath"
 	"runtime"
+	"strconv"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -26,8 +28,6 @@ func main() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-	// English whatever the system's language: the only catalog shipped.
-	mygo.App.SetLanguages("en")
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	st, err := store.OpenDir(ctx, dataDir)
+	st, err := store.OpenDirWithMessages(ctx, dataDir, systemMessages(mygo.App.PreferredLanguages()))
 	if err != nil {
 		return showFatal(err)
 	}
@@ -48,7 +48,9 @@ func run() error {
 	if err != nil {
 		return showFatal(err)
 	}
-	// Before Run, so the app starts in the saved appearance.
+	// Apply both preferences before Run, including when starting hidden.
+	applyLanguage := languageUpdater(mygo.App.SetLanguages)
+	applyLanguage(settings.Language)
 	view.ApplyAppearance(settings.Appearance)
 
 	var (
@@ -57,8 +59,7 @@ func run() error {
 		ctrl          *core.Controller
 		tray          *mygo.Tray
 		icons         map[core.TrayState][]byte
-		trayModel     core.TrayModel
-		trayShown     bool
+		shown         trayPresentation
 		quitting      bool // a quit is under way: closes are its own
 		quitConfirmed bool
 	)
@@ -80,10 +81,9 @@ func run() error {
 			return
 		}
 		m := core.Tray(ctrl.State())
-		if trayShown && m.Equal(trayModel) {
+		if !shown.update(m, mygo.App.Locale()) {
 			return
 		}
-		trayModel, trayShown = m, true
 		if icon := icons[m.Icon]; icon != nil {
 			tray.SetIcon(icon, false)
 		}
@@ -98,6 +98,7 @@ func run() error {
 	notify := func(fn func()) {
 		win.Update(func() {
 			fn()
+			applyLanguage(ctrl.State().Settings.Language)
 			app.Sync()
 			updateTray()
 		})
@@ -127,6 +128,11 @@ func run() error {
 			StateKey:  "main", // reopens at its last size and position
 			Hidden:    mygo.App.WasOpenedAtLogin() || settings.StartHidden,
 			Content:   ui.View(app.View),
+		})
+
+		mygo.App.OnLocaleChanged(func(string) {
+			win.SetTitle(locales.WindowTitle())
+			updateTray()
 		})
 
 		// Close to tray, or quit through OnBeforeQuit's confirmation.
@@ -205,6 +211,31 @@ func run() error {
 	return err
 }
 
+// languageUpdater applies committed preferences on the UI thread. SetLocale
+// would save a second preference outside SQLite. Limiting the available
+// languages pins MyGo to a choice, and clearing it restores OS matching
+// against both registered catalogs.
+func languageUpdater(setLanguages func(...string)) func(store.Language) {
+	var applied store.Language
+	return func(pref store.Language) {
+		if pref == applied {
+			return
+		}
+		applied = pref
+		switch pref {
+		case store.LanguageEnglish, store.LanguageChinese:
+			setLanguages(string(pref))
+		default:
+			setLanguages()
+		}
+	}
+}
+
+// An empty match selects the source language.
+func systemMessages(preferred []string) locales.Messages {
+	return locales.In(i18n.Match(preferred, locales.Catalog.Languages()))
+}
+
 // platform is what the views ask of the desktop.
 func platform(dataDir string, win func() *mygo.Window) view.Platform {
 	pick := func(dir bool) func(done func(string)) {
@@ -232,9 +263,13 @@ func platform(dataDir string, win func() *mygo.Window) view.Platform {
 // fatalView says why the app can't start, as a database from a newer
 // version.
 func fatalView(err error) func() {
-	msg := locales.SomethingWrong(err.Error())
-	if errors.Is(err, store.ErrNewerSchema) {
-		msg = locales.StartupNewer(err.Error())
+	var newer *store.NewerSchemaError
+	errors.As(err, &newer)
+	msg := func() string {
+		if newer != nil {
+			return locales.StartupNewer(strconv.Itoa(newer.Found), strconv.Itoa(newer.Supported))
+		}
+		return locales.SomethingWrong(err.Error())
 	}
 	return func() {
 		view.ApplyTheme()

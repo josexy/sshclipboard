@@ -10,6 +10,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/sqlite"
+
+	"github.com/josexy/sshclipboard/locales"
 )
 
 // FileName is the database's file name inside the user data folder.
@@ -67,10 +69,16 @@ var errCorrupt = errors.New("database is unreadable")
 // OpenDir opens (or creates) sshclipboard.db in dir, the app's per-user
 // data folder, creating dir when missing.
 func OpenDir(ctx context.Context, dir string) (*Store, error) {
+	return OpenDirWithMessages(ctx, dir, locales.In("en"))
+}
+
+// OpenDirWithMessages uses messages only when seeding a new database.
+// Once created, rule names are user data.
+func OpenDirWithMessages(ctx context.Context, dir string, messages locales.Messages) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return Open(ctx, filepath.Join(dir, FileName))
+	return openWith(ctx, filepath.Join(dir, FileName), appSchema(messages), time.Now)
 }
 
 // Open opens the database at path: it checks its integrity, applies pending
@@ -78,7 +86,11 @@ func OpenDir(ctx context.Context, dir string) (*Store, error) {
 // renamed to <path>.corrupt-<timestamp> and replaced by a fresh database,
 // and RecoveredFrom names the renamed file.
 func Open(ctx context.Context, path string) (*Store, error) {
-	return openWith(ctx, path, schema{appMigrations, seedStatements}, time.Now)
+	return openWith(ctx, path, appSchema(locales.In("en")), time.Now)
+}
+
+func appSchema(messages locales.Messages) schema {
+	return schema{appMigrations, func() []sqlite.Statement { return seedStatements(messages) }}
 }
 
 // schema is the migrations a database is brought up to, and the defaults

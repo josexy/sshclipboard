@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/josexy/sshclipboard/internal/store"
+	"github.com/josexy/sshclipboard/internal/store/storetest"
+	"github.com/josexy/sshclipboard/locales"
 )
 
 // Task 9.1: a captured image ends as uploaded, at the expected remote
@@ -51,6 +53,64 @@ func TestDefaultRulesSkipText(t *testing.T) {
 	}
 	if len(e.cb.writes()) != 0 {
 		t.Error("a skipped capture was copied back")
+	}
+}
+
+func TestLocalizedDefaultRules(t *testing.T) {
+	storetest.RequireSQLite(t)
+	for _, tc := range []struct{ lang, other, skipText, skipLarge string }{
+		{"en", "zh-Hans", "Skip text", "Skip large files"},
+		{"zh-Hans", "en", "跳过文本", "跳过大文件"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			dir := t.TempDir()
+			st, err := store.OpenDirWithMessages(ctx, dir, locales.In(tc.lang))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { st.Close() })
+			e := newEnv(t, envOpts{st: st})
+			e.addProfile("dev-box", nil)
+			e.cb.copy(text("example"))
+			if r := e.settled(1)[0]; r.Status != store.StatusSkipped || r.RuleName != tc.skipText {
+				t.Fatal(r)
+			}
+			large := dir + "/large.bin"
+			if err := os.WriteFile(large, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Truncate(large, 100*store.MB); err != nil {
+				t.Fatal(err)
+			}
+			e.cb.copy(files(large))
+			if r := e.settled(2)[0]; r.Status != store.StatusSkipped || r.RuleName != tc.skipLarge {
+				t.Fatal(r)
+			}
+			e.cb.copy(image1280(t))
+			if r := e.settled(3)[0]; r.Status != store.StatusUploaded || r.Kind != store.KindImage {
+				t.Fatal(r)
+			}
+			rule := e.c.State().Rules[0]
+			rule.Name = "Personal notes"
+			if err := call(t, func(done func(error)) { e.c.SaveRule(rule, done) }); err != nil {
+				t.Fatal(err)
+			}
+			e.cb.copy(text("note"))
+			e.settled(4)
+			again, err := store.OpenDirWithMessages(ctx, dir, locales.In(tc.other))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer again.Close()
+			rules, err := again.Rules.List(ctx)
+			if err != nil || len(rules) != 2 || rules[0].Name != rule.Name || rules[1].Name != tc.skipLarge {
+				t.Fatalf("rules %v: %v", rules, err)
+			}
+			rows, _, err := again.History.Query(ctx, store.Filter{})
+			if err != nil || len(rows) != 4 || rows[0].RuleName != rule.Name || rows[3].RuleName != tc.skipText {
+				t.Fatalf("history %v: %v", rows, err)
+			}
+		})
 	}
 }
 

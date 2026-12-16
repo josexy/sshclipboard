@@ -26,7 +26,7 @@ func TestFreshDatabaseHasExactlyTheDefaults(t *testing.T) {
 	}
 	want := map[string]any{
 		"monitoring": true, "capture_mode": "auto", "confidential_protection": true,
-		"default_action": "upload", "active_profile": 0.0, "appearance": "system",
+		"default_action": "upload", "active_profile": 0.0, "appearance": "system", "language": "system",
 		"notifications": "errors", "retention_count": 1000.0, "retention_days": 30.0,
 		"start_at_login": false, "start_hidden": false, "close_to_tray": true,
 		"close_notice_shown": false, "hotkey": "Ctrl+Alt+U", "staging_dir": "",
@@ -78,6 +78,27 @@ func TestFreshDatabaseHasExactlyTheDefaults(t *testing.T) {
 		rows, err := st.db.Query(ctx, "SELECT count(*) FROM "+table)
 		if err != nil || i64(rows.Values[0][0]) != 0 {
 			t.Errorf("%s has %v rows, %v", table, rows.Values, err)
+		}
+	}
+}
+
+func TestMissingOrUnknownLanguage(t *testing.T) {
+	st := openApp(t)
+	ctx := context.Background()
+	if err := st.Settings.Set(ctx, KeyAppearance, AppearanceDark); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"DELETE FROM settings WHERE key = 'language'",
+		`INSERT INTO settings (key,value) VALUES ('language', '"fr"')`,
+		"UPDATE settings SET value = '42' WHERE key = 'language'",
+	} {
+		if _, err := st.db.Execute(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.Settings.Load(ctx)
+		if err != nil || got.Language != LanguageSystem || got.Appearance != AppearanceDark {
+			t.Fatalf("%s: %+v, %v", stmt, got, err)
 		}
 	}
 }

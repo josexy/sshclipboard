@@ -237,7 +237,7 @@ func (c *Controller) do(fn func() error, done func(error)) {
 	c.post(func() {
 		err := fn()
 		if err != nil && !isUserError(err) {
-			c.l.lastError = err.Error()
+			c.l.lastError = FailureReason(err)
 		}
 		if done != nil {
 			c.publish()
@@ -257,7 +257,7 @@ func isUserError(err error) bool {
 // fail records an unexpected error for the UI.
 func (c *Controller) fail(err error) {
 	if err != nil {
-		c.l.lastError = err.Error()
+		c.l.lastError = FailureReason(err)
 	}
 }
 

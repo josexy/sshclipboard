@@ -42,7 +42,7 @@ func (c *Controller) onUpload(ev uploader.Event) {
 		set(store.Update{Status: store.StatusCancelled, Attempts: ev.Attempt, FinishedAt: now})
 		c.resolved(id, "")
 	case uploader.Failed:
-		set(store.Update{Status: store.StatusFailed, Attempts: ev.Attempt, Error: reason(ev.Err), FinishedAt: now})
+		set(store.Update{Status: store.StatusFailed, Attempts: ev.Attempt, Error: FailureReason(ev.Err), FinishedAt: now})
 		c.l.errorBadge = true
 		c.notify(Notice{Kind: NoticeFailed, HistoryID: id, Name: ev.Job.Name, Err: ev.Err})
 		var hk *sshconn.HostKeyError
@@ -65,15 +65,25 @@ func (c *Controller) onUpload(ev uploader.Event) {
 	c.refreshHistory()
 }
 
-// reason returns the history error of a failure: a reason code the view
-// translates, or the error's text.
-func reason(err error) string {
+// FailureReason gives history and notifications the same translatable
+// reason code, preserving external errors verbatim.
+func FailureReason(err error) string {
 	var hk *sshconn.HostKeyError
 	switch {
 	case errors.Is(err, uploader.ErrSourceNotFound):
 		return store.ReasonSourceNotFound
 	case errors.Is(err, sshconn.ErrRemoteDirMissing):
 		return store.ReasonRemoteDirMissing
+	case errors.Is(err, sshconn.ErrAuthRejected):
+		return store.ReasonAuthRejected
+	case errors.Is(err, sshconn.ErrAgentNoKeys):
+		return store.ReasonAgentNoKeys
+	case errors.Is(err, uploader.ErrNoFreeName):
+		return store.ReasonNoFreeName
+	case errors.Is(err, ErrNoActiveProfile):
+		return store.ReasonNoProfile
+	case errors.Is(err, ErrProfileDeleted):
+		return store.ReasonProfileDeleted
 	case errors.As(err, &hk) && hk.Changed():
 		return store.ReasonHostKeyChanged
 	}

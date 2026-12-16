@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 
 	"github.com/josexy/sshclipboard/internal/core"
@@ -72,27 +73,40 @@ func StatusColor(s store.Status) style.Color {
 // ReasonText translates a history error: a reason code, or the text of a
 // system or server error as it is.
 func ReasonText(code string) string {
+	return ReasonTextIn(locales.In(i18n.Locale()), code)
+}
+
+// ReasonTextIn formats the same reason in the language of a notification.
+func ReasonTextIn(m locales.Messages, code string) string {
 	switch code {
 	case store.ReasonNoMatchingRule:
-		return locales.ReasonNoMatchingRule()
+		return m.ReasonNoMatchingRule()
 	case store.ReasonFolder:
-		return locales.ReasonFolder()
+		return m.ReasonFolder()
 	case store.ReasonTooLarge:
-		return locales.ReasonTooLarge()
+		return m.ReasonTooLarge()
 	case store.ReasonExists:
-		return locales.ReasonExists()
+		return m.ReasonExists()
 	case store.ReasonInterrupted:
-		return locales.ReasonInterrupted()
+		return m.ReasonInterrupted()
 	case store.ReasonSourceNotFound:
-		return locales.ReasonSourceNotFound()
+		return m.ReasonSourceNotFound()
 	case store.ReasonRemoteDirMissing:
-		return locales.ReasonRemoteDirMissing()
+		return m.ReasonRemoteDirMissing()
 	case store.ReasonHostKeyChanged:
-		return locales.ReasonHostKeyChanged()
+		return m.ReasonHostKeyChanged()
+	case store.ReasonAuthRejected:
+		return m.ReasonAuthRejected()
+	case store.ReasonAgentNoKeys:
+		return m.ReasonAgentNoKeys()
+	case store.ReasonNoFreeName:
+		return m.ReasonNoFreeName()
+	case store.ReasonProfileDeleted:
+		return m.ReasonProfileDeleted()
 	case store.ReasonNoProfile:
-		return locales.ReasonNoProfile()
+		return m.ReasonNoProfile()
 	case store.ReasonCancelled:
-		return locales.ReasonCancelled()
+		return m.ReasonCancelled()
 	}
 	return code
 }
@@ -135,6 +149,8 @@ func StepText(s sshconn.Step) string {
 	return string(s)
 }
 
+var errNumber = errors.New("invalid number")
+
 // ErrorText translates a validation error for a form field.
 func ErrorText(err error) string {
 	var pe *naming.ParseError
@@ -143,12 +159,22 @@ func ErrorText(err error) string {
 		return ""
 	case errors.Is(err, core.ErrRequired), errors.Is(err, rules.ErrRequired):
 		return locales.ErrRequired()
+	case errors.Is(err, errNumber):
+		return locales.ErrNumber()
 	case errors.Is(err, core.ErrPortRange):
 		return locales.ErrPortRange()
 	case errors.Is(err, core.ErrNameTaken):
 		return locales.ErrNameTaken()
 	case errors.Is(err, core.ErrFileMode):
 		return locales.ErrFileMode()
+	case errors.Is(err, core.ErrAuthMethod):
+		return locales.ErrAuthMethod()
+	case errors.Is(err, core.ErrProxyType):
+		return locales.ErrProxyType()
+	case errors.Is(err, core.ErrConflictPol):
+		return locales.ErrConflictPolicy()
+	case errors.Is(err, rules.ErrAction):
+		return locales.ErrRuleAction()
 	case errors.Is(err, rules.ErrMinOverMax):
 		return locales.ErrMinOverMax()
 	case errors.Is(err, rules.ErrNegative):
@@ -210,7 +236,7 @@ func parseOptionalInt(s string) (*int64, error) {
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
-		return nil, errors.New(locales.ErrNumber())
+		return nil, errNumber
 	}
 	return &n, nil
 }

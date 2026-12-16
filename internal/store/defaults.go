@@ -5,6 +5,8 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/plugins/sqlite"
+
+	"github.com/josexy/sshclipboard/locales"
 )
 
 // MB is a megabyte as the app counts sizes: 1024 × 1024 bytes, as
@@ -20,13 +22,17 @@ func DefaultNaming() []Naming {
 	}
 }
 
-// DefaultRules returns the first-run rules, in order.
+// DefaultRules returns the first-run rules with source-language names.
 func DefaultRules() []Rule {
+	return defaultRules(locales.In("en"))
+}
+
+func defaultRules(m locales.Messages) []Rule {
 	minSize := int64(100 * MB)
 	return []Rule{
-		{Position: 1, Name: "Skip text", Enabled: true, Action: ActionSkip,
+		{Position: 1, Name: m.DefaultSkipText(), Enabled: true, Action: ActionSkip,
 			Conditions: Conditions{Kinds: []Kind{KindText}}},
-		{Position: 2, Name: "Skip large files", Enabled: true, Action: ActionSkip,
+		{Position: 2, Name: m.DefaultSkipLarge(), Enabled: true, Action: ActionSkip,
 			Conditions: Conditions{Kinds: []Kind{KindFile}, MinSize: &minSize}},
 	}
 }
@@ -34,7 +40,7 @@ func DefaultRules() []Rule {
 // seedStatements fill a new database with the first-run defaults: the
 // settings, the naming templates, and the default rules. There are no
 // profiles.
-func seedStatements() []sqlite.Statement {
+func seedStatements(messages locales.Messages) []sqlite.Statement {
 	stmts, err := settingsStatements(DefaultSettings())
 	if err != nil {
 		panic(err) // DefaultSettings always encodes
@@ -42,7 +48,7 @@ func seedStatements() []sqlite.Statement {
 	for _, n := range DefaultNaming() {
 		stmts = append(stmts, namingUpsert(n))
 	}
-	for _, r := range DefaultRules() {
+	for _, r := range defaultRules(messages) {
 		stmts = append(stmts, ruleInsert(r))
 	}
 	return stmts

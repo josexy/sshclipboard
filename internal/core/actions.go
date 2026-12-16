@@ -7,13 +7,18 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/i18n"
 
 	"github.com/josexy/sshclipboard/internal/naming"
 	"github.com/josexy/sshclipboard/internal/rules"
 	"github.com/josexy/sshclipboard/internal/secret"
 	"github.com/josexy/sshclipboard/internal/sshconn"
 	"github.com/josexy/sshclipboard/internal/store"
+	"github.com/josexy/sshclipboard/locales"
 )
 
 // ErrHotkeyTaken is returned when another application holds a hotkey.
@@ -108,7 +113,13 @@ func validateTemplates(p store.Profile, fe FieldErrors) {
 		}
 	}
 	if tok := ValidateCopyTemplate(p.CopyTemplate); tok != "" {
-		fe[FieldTemplate] = fmt.Errorf("%s is an unknown token", tok)
+		if strings.HasSuffix(tok, "}") {
+			before, _, _ := strings.Cut(p.CopyTemplate, tok)
+			fe[FieldTemplate] = &naming.ParseError{Kind: naming.ErrUnknownToken, Token: tok, Pos: utf8.RuneCountInString(before) + 1, Msg: "unknown token"}
+		} else {
+			before := strings.TrimSuffix(p.CopyTemplate, tok)
+			fe[FieldTemplate] = &naming.ParseError{Kind: naming.ErrUnbalanced, Pos: utf8.RuneCountInString(before) + 1, Msg: "unbalanced brace"}
+		}
 	}
 }
 
@@ -155,6 +166,10 @@ func (c *Controller) DeleteProfile(id int64, done func(error)) {
 
 // DuplicateProfile copies a profile and its secrets under a new name.
 func (c *Controller) DuplicateProfile(id int64, done func(error)) {
+	c.duplicateProfile(id, locales.In(i18n.Locale()), done)
+}
+
+func (c *Controller) duplicateProfile(id int64, messages locales.Messages, done func(error)) {
 	c.do(func() error {
 		p := c.profile(id)
 		if p == nil {
@@ -166,9 +181,9 @@ func (c *Controller) DuplicateProfile(id int64, done func(error)) {
 		for _, q := range c.l.profiles {
 			taken[strings.ToLower(q.Name)] = true
 		}
-		dup.Name = p.Name + " copy"
+		dup.Name = messages.ProfileCopy(p.Name)
 		for n := 2; taken[strings.ToLower(dup.Name)]; n++ {
-			dup.Name = fmt.Sprintf("%s copy %d", p.Name, n)
+			dup.Name = messages.ProfileCopyNumber(p.Name, strconv.Itoa(n))
 		}
 		created, err := c.st.Profiles.Create(ctx, dup)
 		if err != nil {

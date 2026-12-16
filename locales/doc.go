@@ -1,3 +1,3 @@
-// Package locales holds the app's message catalogs (en.json) and the typed
-// message functions that "go tool mygo generate" writes to catalog_gen.go.
+// Package locales holds the English and Simplified Chinese catalogs
+// and the typed messages written by "go tool mygo generate".
 package locales

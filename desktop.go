@@ -15,11 +15,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/transfer"
 	"golang.org/x/image/draw"
 
 	"github.com/josexy/sshclipboard/internal/capture"
 	"github.com/josexy/sshclipboard/internal/core"
+	"github.com/josexy/sshclipboard/internal/view"
 	"github.com/josexy/sshclipboard/locales"
 )
 
@@ -85,21 +87,22 @@ func fingerprint() string {
 
 // noticeText formats a notification from the message catalog.
 func noticeText(n core.Notice) (title, body string) {
+	m := locales.In(i18n.Locale())
 	switch n.Kind {
 	case core.NoticeUploaded:
-		return locales.NotifyUploadedTitle(n.Name), n.RemotePath
+		return m.NotifyUploadedTitle(n.Name), n.RemotePath
 	case core.NoticeFailed:
 		msg := ""
 		if n.Err != nil {
-			msg = n.Err.Error()
+			msg = view.ReasonTextIn(m, core.FailureReason(n.Err))
 		}
-		return locales.NotifyFailedTitle(n.Name), msg
+		return m.NotifyFailedTitle(n.Name), msg
 	case core.NoticeHostKey:
-		return locales.NotifyHostKeyTitle(n.ProfileName), locales.NotifyHostKeyBody()
+		return m.NotifyHostKeyTitle(n.ProfileName), m.NotifyHostKeyBody()
 	case core.NoticeStillRunning:
-		return locales.NotifyRunningTitle(), locales.NotifyRunningBody()
+		return m.NotifyRunningTitle(), m.NotifyRunningBody()
 	}
-	return locales.AppName(), ""
+	return m.AppName(), ""
 }
 
 // notifier shows Windows notifications. Their ID is the history entry's,
@@ -188,6 +191,20 @@ func blend(dst *image.NRGBA, x, y int, col color.NRGBA, alpha float64) {
 	mix := func(f, g uint8) uint8 { return uint8(float64(f)*alpha + float64(g)*(1-alpha) + 0.5) }
 	a := alpha + float64(b.A)/255*(1-alpha)
 	dst.SetNRGBA(x, y, color.NRGBA{mix(col.R, b.R), mix(col.G, b.G), mix(col.B, b.B), uint8(a*255 + 0.5)})
+}
+
+// The tray also needs a refresh when its labels change but its state does not.
+type trayPresentation struct {
+	model  core.TrayModel
+	locale string
+}
+
+func (p *trayPresentation) update(m core.TrayModel, lang string) bool {
+	if p.locale == lang && m.Equal(p.model) {
+		return false
+	}
+	p.model, p.locale = m, lang
+	return true
 }
 
 // trayTooltip names the app, the active server, and the state.

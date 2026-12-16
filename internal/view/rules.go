@@ -30,7 +30,7 @@ type ruleDraft struct {
 	name, action, exts, glob, regex, dir, template *ui.Signal[string]
 	image, file, text                              *ui.Signal[bool]
 	minSize, maxSize, minW, maxW, minH, maxH       *ui.Signal[string]
-	errs                                           *ui.Signal[map[string]string]
+	errs                                           *ui.Signal[map[string]error]
 }
 
 func actionLabel(a store.Action) string {
@@ -38,13 +38,6 @@ func actionLabel(a store.Action) string {
 		return locales.ActionSkip()
 	}
 	return locales.ActionUpload()
-}
-
-func actionOf(label string) store.Action {
-	if label == locales.ActionSkip() {
-		return store.ActionSkip
-	}
-	return store.ActionUpload
 }
 
 // mb formats a byte limit in MB for its field.
@@ -62,7 +55,7 @@ func parseMB(s string) (*int64, error) {
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil {
-		return nil, errors.New(locales.ErrNumber())
+		return nil, errNumber
 	}
 	n := int64(f * store.MB)
 	return &n, nil
@@ -71,7 +64,7 @@ func parseMB(s string) (*int64, error) {
 func newRuleDraft(r store.Rule) *ruleDraft {
 	c := r.Conditions
 	return &ruleDraft{
-		r: r, name: ui.NewSignal(r.Name), action: ui.NewSignal(actionLabel(r.Action)),
+		r: r, name: ui.NewSignal(r.Name), action: ui.NewSignal(string(r.Action)),
 		image: ui.NewSignal(slices.Contains(c.Kinds, store.KindImage)),
 		file:  ui.NewSignal(slices.Contains(c.Kinds, store.KindFile)),
 		text:  ui.NewSignal(slices.Contains(c.Kinds, store.KindText)),
@@ -81,17 +74,17 @@ func newRuleDraft(r store.Rule) *ruleDraft {
 		minW: ui.NewSignal(formatOptional(c.MinWidth)), maxW: ui.NewSignal(formatOptional(c.MaxWidth)),
 		minH: ui.NewSignal(formatOptional(c.MinHeight)), maxH: ui.NewSignal(formatOptional(c.MaxHeight)),
 		dir: ui.NewSignal(r.DirOverride), template: ui.NewSignal(r.TemplateOverride),
-		errs: ui.NewSignalFunc[map[string]string](nil, nil),
+		errs: ui.NewSignalFunc[map[string]error](nil, nil),
 	}
 }
 
 // rule builds the edited rule, with the fields' own parse errors.
-func (vm *ruleDraft) rule() (store.Rule, map[string]string) {
+func (vm *ruleDraft) rule() (store.Rule, map[string]error) {
 	r := vm.r
 	r.Name = vm.name.Peek()
 	r.DirOverride, r.TemplateOverride = vm.dir.Peek(), vm.template.Peek()
-	r.Action = actionOf(vm.action.Peek())
-	errs := map[string]string{}
+	r.Action = store.Action(vm.action.Peek())
+	errs := map[string]error{}
 	c := store.Conditions{Glob: strings.TrimSpace(vm.glob.Peek()), TextRegex: vm.regex.Peek()}
 	for _, k := range []struct {
 		on   bool
@@ -108,15 +101,15 @@ func (vm *ruleDraft) rule() (store.Rule, map[string]string) {
 	}
 	var err error
 	if c.MinSize, err = parseMB(vm.minSize.Peek()); err != nil {
-		errs[rules.FieldSize] = err.Error()
+		errs[rules.FieldSize] = err
 	}
 	if c.MaxSize, err = parseMB(vm.maxSize.Peek()); err != nil {
-		errs[rules.FieldSize] = err.Error()
+		errs[rules.FieldSize] = err
 	}
 	ints := func(s string, field string) *int {
 		v, err := parseOptionalInt(s)
 		if err != nil {
-			errs[field] = err.Error()
+			errs[field] = err
 			return nil
 		}
 		if v == nil {
@@ -215,7 +208,7 @@ func (a *App) rulesPage() {
 			// Rows reorder by dragging; the grip shows it.
 			icon(iconGripVertical).Style(s.TextColor(t.TextMuted))
 			on := ui.NewSignal(r.Enabled)
-			ui.Switch(on, "").Label(locales.RuleEnabled() + ": " + r.Name).OnChange(func() {
+			ui.Switch(on, "").Label(func() string { return locales.ActionFor(locales.RuleEnabled(), r.Name) }).OnChange(func() {
 				a.ctrl.SetRuleEnabled(r.ID, on.Peek(), func(err error) {
 					if err != nil {
 						on.Set(r.Enabled)
@@ -227,28 +220,28 @@ func (a *App) rulesPage() {
 				if !r.Enabled {
 					name.Style(s.TextColor(t.TextMuted))
 				}
-				ui.Text(actionLabel(r.Action)+" · "+ruleSummary(r)).Style(s.TextColor(t.TextMuted), s.FontSize(12))
+				ui.Text(func() string { return actionLabel(r.Action) + " · " + ruleSummary(r) }).Style(s.TextColor(t.TextMuted), s.FontSize(12))
 			})
-			iconButton(iconArrowUp, locales.MoveUp()+": "+r.Name, locales.MoveUp()).Disabled(func() bool { return row.Index() == 0 }).OnClick(func() {
+			iconButton(iconArrowUp, func() string { return locales.ActionFor(locales.MoveUp(), r.Name) }, locales.MoveUp()).Disabled(func() bool { return row.Index() == 0 }).OnClick(func() {
 				a.ctrl.MoveRule(r.ID, -1, nil)
 			})
-			iconButton(iconArrowDown, locales.MoveDown()+": "+r.Name, locales.MoveDown()).Disabled(func() bool { return row.Index() == len(list.Get())-1 }).OnClick(func() {
+			iconButton(iconArrowDown, func() string { return locales.ActionFor(locales.MoveDown(), r.Name) }, locales.MoveDown()).Disabled(func() bool { return row.Index() == len(list.Get())-1 }).OnClick(func() {
 				a.ctrl.MoveRule(r.ID, 1, nil)
 			})
-			iconButton(iconPencil, locales.Edit()+": "+r.Name, locales.Edit()).OnClick(func() {
+			iconButton(iconPencil, func() string { return locales.ActionFor(locales.Edit(), r.Name) }, locales.Edit()).OnClick(func() {
 				editing.Set(newRuleDraft(r))
 			})
-			iconButton(iconTrash, locales.Delete()+": "+r.Name, locales.Delete()).OnClick(func() {
+			iconButton(iconTrash, func() string { return locales.ActionFor(locales.Delete(), r.Name) }, locales.Delete()).OnClick(func() {
 				a.ctrl.DeleteRule(r.ID, nil)
 			})
 		})
 	}).RowLabel(func(r store.Rule) string { return r.Name }).Reorder(a.reorderRules).Label(locales.RulesTitle()).
 		Style(s.Height(func() float32 { return float32(max(1, len(list.Get()))) * 60 }), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(panelRadius))
 	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-		action := follow(func() string { return actionLabel(a.state.Get().Settings.DefaultAction) })
+		action := follow(func() string { return string(a.state.Get().Settings.DefaultAction) })
 		ui.Text(locales.RulesDefault())
-		ui.Select(action, []string{locales.ActionUpload(), locales.ActionSkip()}).Label(locales.RulesDefault()).Style(s.Width(140)).
-			OnChange(func() { a.ctrl.SetDefaultAction(actionOf(action.Peek()), nil) })
+		selectNamed(action, actionLabel, store.ActionUpload, store.ActionSkip).Label(locales.RulesDefault()).Style(s.Width(140)).
+			OnChange(func() { a.ctrl.SetDefaultAction(store.Action(action.Peek()), nil) })
 	})
 	ui.Dynamic(func() {
 		if results := vm.dryRun.Get(); results != nil {
@@ -290,7 +283,7 @@ func dryRunPanel(results []core.DryRunResult) {
 				if r.RemotePath != "" {
 					ui.Text(r.RemotePath).TruncateMiddle()
 				} else if r.Reason != "" {
-					ui.Text(ReasonText(r.Reason)).Style(s.TextColor(t.TextMuted))
+					ui.Text(func() string { return ReasonText(r.Reason) }).Style(s.TextColor(t.TextMuted))
 				}
 			}
 		}).Style(s.Height(float32(40 + 32*len(results))))
@@ -301,12 +294,12 @@ func (a *App) ruleDialog(editing *ui.Signal[*ruleDraft]) {
 	t := s.Palette
 	ui.DialogFor(editing, func(vm *ruleDraft, panel ui.Element) {
 		panel.Style(s.Width(560))
-		title := locales.RuleEditTitle()
+		title := locales.RuleEditTitle
 		if vm.r.ID == 0 {
-			title = locales.RuleNewTitle()
+			title = locales.RuleNewTitle
 		}
 		panel.LabelledBy(Heading(title, 18))
-		errOf := func(f string) func() string { return func() string { return vm.errs.Get()[f] } }
+		errOf := func(f string) func() string { return func() string { return ErrorText(vm.errs.Get()[f]) } }
 		field := func(label string, control func()) *ui.FieldElement {
 			return leftAlignedField(136, label, control)
 		}
@@ -317,7 +310,7 @@ func (a *App) ruleDialog(editing *ui.Signal[*ruleDraft]) {
 				}).
 					Error(errOf(rules.FieldName))
 				field(locales.FieldAction(), func() {
-					ui.Select(vm.action, []string{locales.ActionUpload(), locales.ActionSkip()}).Style(s.MaxWidth(140))
+					selectNamed(vm.action, actionLabel, store.ActionUpload, store.ActionSkip).Style(s.MaxWidth(140))
 				})
 				ui.Fieldset(locales.FieldKinds(), func() {
 					ui.Row().Style(s.Gap(12)).Children(func() {
@@ -336,7 +329,7 @@ func (a *App) ruleDialog(editing *ui.Signal[*ruleDraft]) {
 					Description(locales.GlobHint()).Error(errOf(rules.FieldGlob))
 				// Each range is one row: minimum to maximum.
 				rng := func(label, minLabel, maxLabel string, lo, hi *ui.Signal[string], key string) {
-					field(label, func() {
+					leftAlignedGroup(136, label, func() {
 						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 							ui.TextInput(lo).Style(s.Grow(1), s.MaxWidth(100)).Label(minLabel)
 							ui.Text(locales.RangeTo()).Style(s.TextColor(t.TextMuted))
@@ -351,7 +344,7 @@ func (a *App) ruleDialog(editing *ui.Signal[*ruleDraft]) {
 					ui.TextInput(vm.regex).Style(s.MaxWidth(300))
 				}).
 					Description(locales.RegexHint()).Error(errOf(rules.FieldRegex))
-				ui.Show(func() bool { return actionOf(vm.action.Get()) == store.ActionUpload }, func() {
+				ui.Show(func() bool { return store.Action(vm.action.Get()) == store.ActionUpload }, func() {
 					field(locales.FieldDirOverride(), func() {
 						ui.TextInput(vm.dir).Style(s.MaxWidth(300))
 					}).
@@ -378,13 +371,13 @@ func (a *App) ruleDialog(editing *ui.Signal[*ruleDraft]) {
 						var re *rules.RuleError
 						switch {
 						case errors.As(err, &re):
-							messages := map[string]string{}
+							messages := map[string]error{}
 							for _, f := range re.Fields {
-								messages[f.Field] = ErrorText(f.Err)
+								messages[f.Field] = f.Err
 							}
 							vm.errs.Set(messages)
 						case err != nil:
-							vm.errs.Set(map[string]string{rules.FieldName: locales.SomethingWrong(err.Error())})
+							vm.errs.Set(map[string]error{rules.FieldName: err})
 						default:
 							editing.Set(nil)
 						}

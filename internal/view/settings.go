@@ -15,14 +15,25 @@ type settingsVM struct {
 	hotkey            *ui.Signal[string]
 	hotkeyDirty       *ui.Signal[bool]
 	retCount, retDays *ui.Signal[string]
-	errors            map[string]*ui.Signal[string]
+	errors            map[string]*ui.Signal[error]
 }
 
-func (vm *settingsVM) message(key string) *ui.Signal[string] {
+func (vm *settingsVM) message(key string) *ui.Signal[error] {
 	if vm.errors[key] == nil {
-		vm.errors[key] = ui.NewSignal("")
+		vm.errors[key] = ui.NewSignalFunc[error](nil, nil)
 	}
 	return vm.errors[key]
+}
+
+func (vm *settingsVM) errorFor(key string) func() string {
+	message := vm.message(key)
+	return func() string {
+		err := message.Get()
+		if key == store.KeyLanguage && err != nil {
+			return locales.SaveSettingFailed(err.Error())
+		}
+		return ErrorText(err)
+	}
 }
 
 // setting binds an immediate setting. Only user edits send commands. A
@@ -32,21 +43,48 @@ func setting[T comparable](a *App, key string, read func(store.Settings) T, valu
 	message := a.settings.message(key)
 	return v, func() {
 		next := v.Peek()
-		message.Set("")
+		message.Set(nil)
 		a.ctrl.SetSetting(key, value(next), func(err error) {
 			if err != nil && v.Peek() == next {
 				v.Set(read(a.ctrl.State().Settings))
-				message.Set(ErrorText(err))
+				message.Set(err)
 			}
 		})
 	}
+}
+
+func languageLabel(language store.Language) string {
+	switch language {
+	case store.LanguageEnglish:
+		return locales.LanguageEnglish()
+	case store.LanguageChinese:
+		return locales.LanguageChinese()
+	}
+	return locales.LanguageSystem()
+}
+
+func modeLabel(mode store.CaptureMode) string {
+	if mode == store.CaptureManual {
+		return locales.ModeManual()
+	}
+	return locales.ModeAutomatic()
+}
+
+func policyLabel(policy store.NotifyPolicy) string {
+	switch policy {
+	case store.NotifyAll:
+		return locales.NotifyAll()
+	case store.NotifyOff:
+		return locales.NotifyOff()
+	}
+	return locales.NotifyErrors()
 }
 
 func (a *App) settingsPage() {
 	vm := &a.settings
 	if vm.errors == nil {
 		st := a.state.Peek().Settings
-		vm.errors = map[string]*ui.Signal[string]{}
+		vm.errors = map[string]*ui.Signal[error]{}
 		vm.hotkey, vm.hotkeyDirty = ui.NewSignal(st.Hotkey), ui.NewSignal(false)
 		vm.retCount, vm.retDays = ui.NewSignal(strconv.Itoa(st.RetentionCount)), ui.NewSignal(strconv.Itoa(st.RetentionDays))
 	}
@@ -58,46 +96,42 @@ func (a *App) settingsPage() {
 	field := func(label string, control func()) *ui.FieldElement { return leftAlignedField(192, label, control) }
 	sw := func(label, key string, read func(store.Settings) bool) *ui.FieldElement {
 		on, change := setting(a, key, read, func(b bool) any { return b })
-		return field(label, func() { ui.Switch(on, "").OnChange(change) }).Style(s.Align(s.Start)).Error(vm.message(key))
+		return field(label, func() { ui.Switch(on, "").OnChange(change) }).Style(s.Align(s.Start)).Error(vm.errorFor(key))
 	}
 	set := func(key string, value any) {
 		message := vm.message(key)
-		message.Set("")
-		a.ctrl.SetSetting(key, value, func(err error) { message.Set(ErrorText(err)) })
+		message.Set(nil)
+		a.ctrl.SetSetting(key, value, func(err error) { message.Set(err) })
 	}
 	Heading(locales.SettingsTitle(), 24)
 	ui.Column().Style(s.Gap(12)).Children(func() {
 		ui.Fieldset(locales.GroupGeneral(), func() {
+			lang, change := setting(a, store.KeyLanguage, func(st store.Settings) string {
+				return string(st.Language)
+			}, func(v string) any { return store.Language(v) })
+			field(locales.Language(), func() {
+				selectNamed(lang, languageLabel, store.LanguageSystem, store.LanguageEnglish, store.LanguageChinese).
+					Style(s.MaxWidth(200)).OnChange(change)
+			}).Error(vm.errorFor(store.KeyLanguage))
 			sw(locales.StartAtLogin(), store.KeyStartAtLogin, func(st store.Settings) bool { return st.StartAtLogin })
 			sw(locales.StartHidden(), store.KeyStartHidden, func(st store.Settings) bool { return st.StartHidden })
 			sw(locales.CloseToTray(), store.KeyCloseToTray, func(st store.Settings) bool { return st.CloseToTray })
 		})
 		ui.Fieldset(locales.GroupCapture(), func() {
-			modes := []string{locales.ModeAutomatic(), locales.ModeManual()}
-			mode, change := setting(a, store.KeyCaptureMode, func(st store.Settings) string {
-				if st.CaptureMode == store.CaptureManual {
-					return modes[1]
-				}
-				return modes[0]
-			}, func(label string) any {
-				if label == modes[1] {
-					return store.CaptureManual
-				}
-				return store.CaptureAuto
-			})
+			mode, change := setting(a, store.KeyCaptureMode, func(st store.Settings) string { return string(st.CaptureMode) }, func(v string) any { return store.CaptureMode(v) })
 			field(locales.CaptureMode(), func() {
-				ui.Select(mode, modes).Style(s.MaxWidth(260)).OnChange(change)
-			}).Error(vm.message(store.KeyCaptureMode))
+				selectNamed(mode, modeLabel, store.CaptureAuto, store.CaptureManual).Style(s.MaxWidth(260)).OnChange(change)
+			}).Error(vm.errorFor(store.KeyCaptureMode))
 			saveHotkey := func(hk string) {
 				message := vm.message(store.KeyHotkey)
-				message.Set("")
+				message.Set(nil)
 				before := vm.hotkey.Peek()
 				a.ctrl.SetSetting(store.KeyHotkey, hk, func(err error) {
 					if vm.hotkey.Peek() != before {
 						return
 					}
 					if err != nil {
-						message.Set(ErrorText(err))
+						message.Set(err)
 						return
 					}
 					vm.hotkey.Set(hk)
@@ -113,7 +147,7 @@ func (a *App) settingsPage() {
 					ui.Button(locales.HotkeyDisable()).Style(s.NoShrink(true)).Disabled(func() bool { return a.state.Get().Settings.Hotkey == "" }).
 						OnClick(func() { saveHotkey("") })
 				})
-			}).Error(vm.message(store.KeyHotkey))
+			}).Error(vm.errorFor(store.KeyHotkey))
 			sw(locales.Confidential(), store.KeyConfidentialProtection, func(st store.Settings) bool { return st.ConfidentialProtection }).
 				Description(locales.ConfidentialHint())
 		})
@@ -122,27 +156,20 @@ func (a *App) settingsPage() {
 			source, change := setting(a, store.KeyAppearance, func(st store.Settings) int {
 				return max(0, slices.Index(sources, st.Appearance))
 			}, func(i int) any { return sources[i] })
-			field(locales.GroupAppearance(), func() {
+			leftAlignedGroup(192, locales.GroupAppearance(), func() {
 				ui.Segmented(source, locales.AppearanceSystem(), locales.AppearanceLight(), locales.AppearanceDark()).
 					Style(s.AlignSelf(s.Start)).OnChange(change)
-			}).Error(vm.message(store.KeyAppearance))
+			}).Error(vm.errorFor(store.KeyAppearance))
 		})
 		ui.Fieldset(locales.GroupNotifications(), func() {
-			policies := []store.NotifyPolicy{store.NotifyAll, store.NotifyErrors, store.NotifyOff}
-			labels := []string{locales.NotifyAll(), locales.NotifyErrors(), locales.NotifyOff()}
-			policy, change := setting(a, store.KeyNotifications, func(st store.Settings) string {
-				if i := slices.Index(policies, st.Notifications); i >= 0 {
-					return labels[i]
-				}
-				return labels[1]
-			}, func(label string) any { return policies[slices.Index(labels, label)] })
+			policy, change := setting(a, store.KeyNotifications, func(st store.Settings) string { return string(st.Notifications) }, func(v string) any { return store.NotifyPolicy(v) })
 			field(locales.GroupNotifications(), func() {
-				ui.Select(policy, labels).Style(s.MaxWidth(200)).OnChange(change)
-			}).Error(vm.message(store.KeyNotifications))
+				selectNamed(policy, policyLabel, store.NotifyAll, store.NotifyErrors, store.NotifyOff).Style(s.MaxWidth(200)).OnChange(change)
+			}).Error(vm.errorFor(store.KeyNotifications))
 		})
 		ui.Fieldset(locales.GroupStorage(), func() {
 			folder := func() string { return a.state.Get().Settings.StagingDir }
-			field(locales.StagingFolder(), func() {
+			leftAlignedGroup(192, locales.StagingFolder(), func() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(func() string {
 						if path := folder(); path != "" {
@@ -162,20 +189,20 @@ func (a *App) settingsPage() {
 					ui.Button(locales.UseDefault()).Style(s.NoShrink(true)).Disabled(func() bool { return folder() == "" }).
 						OnClick(func() { set(store.KeyStagingDir, "") })
 				})
-			}).Error(vm.message(store.KeyStagingDir))
+			}).Error(vm.errorFor(store.KeyStagingDir))
 			num := func(label, key string, value *ui.Signal[string]) {
 				message := vm.message(key)
 				commit := func() {
 					n, err := strconv.Atoi(value.Peek())
 					if err != nil || n < 1 {
-						message.Set(locales.ErrNumber())
+						message.Set(errNumber)
 						return
 					}
 					set(key, n)
 				}
 				field(label, func() {
 					ui.TextInput(value).OnSubmit(commit).OnFocusLeave(commit).Style(s.MaxWidth(100))
-				}).Error(message)
+				}).Error(vm.errorFor(key))
 			}
 			num(locales.RetentionCount(), store.KeyRetentionCount, vm.retCount)
 			num(locales.RetentionDays(), store.KeyRetentionDays, vm.retDays)

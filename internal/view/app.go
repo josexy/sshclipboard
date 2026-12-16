@@ -186,7 +186,11 @@ func (a *App) View() {
 
 func (a *App) header() {
 	t := s.Palette
-	ui.Row().Style(s.Padding(10, 24), s.Gap(12), s.Align(s.Center), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+	size := ui.Current().Size()
+	// At minimum width, leave room for the status and upload action in
+	// both languages. Give the extra width back to server names as we grow.
+	serverWidth := func() float32 { return min(200, max(140, size.Get().Width-720)) }
+	ui.Row().Style(s.Padding(10, 24), s.Gap(12), s.When(func() bool { return size.Get().Width < 920 }, s.Gap(6)), s.Align(s.Center), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 		names := ui.NewMemoFunc(func() []string {
 			st := a.state.Get()
 			out := make([]string, 0, len(st.Profiles)+1)
@@ -204,7 +208,7 @@ func (a *App) header() {
 			}
 			return locales.HeaderNoServer()
 		})
-		ui.Select(active, names).Label(locales.HeaderServer()).Style(s.Width(200)).OnChange(func() {
+		ui.Select(active, names).Label(locales.HeaderServer()).Style(s.Width(serverWidth)).OnChange(func() {
 			for _, p := range a.state.Peek().Profiles {
 				if p.Name == active.Peek() {
 					a.ctrl.SetActiveProfile(p.ID, nil)
@@ -225,7 +229,7 @@ func (a *App) header() {
 			}))
 			ui.Text(status).Style(s.TextColor(t.TextMuted)).Tooltip(func() string {
 				if err := a.state.Get().ConnErr; err != nil {
-					return locales.ConnErrorDetail(err.Error())
+					return locales.ConnErrorDetail(ReasonText(core.FailureReason(err)))
 				}
 				return ""
 			})
@@ -252,7 +256,7 @@ func (a *App) banners() {
 			return locales.StartupRecovered(st.Notice)
 		}
 		if st.LastError != "" {
-			return locales.SomethingWrong(st.LastError)
+			return locales.SomethingWrong(ReasonText(st.LastError))
 		}
 		return ""
 	}
@@ -269,14 +273,22 @@ func (a *App) banners() {
 	})
 }
 
+// AlertButton takes a fixed label. Rebuild only the alert when the
+// language changes, leaving its open state and decisions with the caller.
+func localizedAlert(build func(locales.Messages)) {
+	ui.DynamicOn(ui.Current().Locale, func(lang string) { build(locales.In(lang)) })
+}
+
 func (a *App) prompts() {
-	ui.AlertDialog(a.quitOpen, locales.QuitTitle(), func() string { return locales.QuitMessage(a.quitCount.Get()) },
-		ui.AlertButton{Label: locales.Cancel()},
-		ui.AlertButton{Label: locales.Quit(), OnClick: func() {
-			if a.quitConfirm != nil {
-				a.quitConfirm()
-			}
-		}})
+	localizedAlert(func(m locales.Messages) {
+		ui.AlertDialog(a.quitOpen, m.QuitTitle(), func() string { return m.QuitMessage(a.quitCount.Get()) },
+			ui.AlertButton{Label: m.Cancel()},
+			ui.AlertButton{Label: m.Quit(), OnClick: func() {
+				if a.quitConfirm != nil {
+					a.quitConfirm()
+				}
+			}})
+	})
 	// Mount once per request. A progress update must not reopen a
 	// dismissed prompt or replace a password being typed.
 	ui.DynamicOn(func() *core.HostKeyPrompt { return a.state.Get().HostKey }, func(hk *core.HostKeyPrompt) {
@@ -284,16 +296,6 @@ func (a *App) prompts() {
 			return
 		}
 		e, server := hk.Err, hk.ProfileName
-		var title, msg, action string
-		if e.Changed() {
-			title = locales.HostKeyChangedTitle(server)
-			msg = locales.HostKeyChangedMessage(e.Known.Fingerprint, e.KeyType(), e.Fingerprint())
-			action = locales.Replace()
-		} else {
-			title = locales.HostKeyTitle(server)
-			msg = locales.HostKeyMessage(hostPort(e.Host, e.Port), e.KeyType(), e.Fingerprint())
-			action = locales.Trust()
-		}
 		open := ui.NewSignal(true)
 		confirmed := false
 		// Escape closes the alert without invoking a button.
@@ -302,23 +304,37 @@ func (a *App) prompts() {
 				a.ctrl.DismissHostKey()
 			}
 		})
-		ui.AlertDialog(open, title, msg, ui.AlertButton{Label: locales.Cancel()},
-			ui.AlertButton{Label: action, Destructive: e.Changed(), OnClick: func() {
-				confirmed = true
-				a.ctrl.TrustHostKey(nil)
-			}})
+		localizedAlert(func(m locales.Messages) {
+			var title, msg, action string
+			if e.Changed() {
+				title = m.HostKeyChangedTitle(server)
+				msg = m.HostKeyChangedMessage(e.Known.Fingerprint, e.KeyType(), e.Fingerprint())
+				action = m.Replace()
+			} else {
+				title = m.HostKeyTitle(server)
+				msg = m.HostKeyMessage(hostPort(e.Host, e.Port), e.KeyType(), e.Fingerprint())
+				action = m.Trust()
+			}
+			ui.AlertDialog(open, title, msg, ui.AlertButton{Label: m.Cancel()},
+				ui.AlertButton{Label: action, Destructive: e.Changed(), OnClick: func() {
+					confirmed = true
+					a.ctrl.TrustHostKey(nil)
+				}})
+		})
 	})
 	ui.DynamicOn(func() *core.SecretPrompt { return a.state.Get().SecretPrompt }, func(sp *core.SecretPrompt) {
 		if sp == nil {
 			return
 		}
 		kind := secret.Kind(sp.Kind)
-		title := locales.SecretPromptTitle(sp.ProfileName)
-		switch kind {
-		case secret.Passphrase:
-			title = locales.PassphrasePromptTitle(sp.ProfileName)
-		case secret.ProxyPassword:
-			title = locales.ProxyPasswordPromptTitle(sp.ProfileName)
+		title := func() string {
+			switch kind {
+			case secret.Passphrase:
+				return locales.PassphrasePromptTitle(sp.ProfileName)
+			case secret.ProxyPassword:
+				return locales.ProxyPasswordPromptTitle(sp.ProfileName)
+			}
+			return locales.SecretPromptTitle(sp.ProfileName)
 		}
 		open, value := ui.NewSignal(true), ui.NewSignal("")
 		submitted := false

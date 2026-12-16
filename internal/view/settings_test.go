@@ -2,6 +2,7 @@ package view
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -71,6 +72,41 @@ func TestSettingsPersist(t *testing.T) {
 		}
 	}
 	hasText(t, tt, "Version 0.1.0")
+}
+
+func TestLanguageSetting(t *testing.T) {
+	e := newReal(t, 1000)
+	click(t, e.tt, "Settings")
+	current := "System"
+	for _, tc := range []struct {
+		label string
+		lang  store.Language
+	}{
+		{"简体中文", store.LanguageChinese}, {"English", store.LanguageEnglish}, {"System", store.LanguageSystem},
+	} {
+		click(t, e.tt, current)
+		click(t, e.tt, tc.label)
+		e.settle("language "+tc.label, func(s store.Settings) bool {
+			return s.Language == tc.lang && e.app.state.Peek().Settings.Language == tc.lang
+		})
+		current = tc.label
+	}
+}
+
+func TestLanguageSettingRejected(t *testing.T) {
+	f := newFake()
+	f.state.Settings.Language = store.LanguageEnglish
+	f.setErr[store.KeyLanguage] = errors.New("disk full")
+	_, tt := newTester(t, f)
+	click(t, tt, "Settings")
+	click(t, tt, "English")
+	click(t, tt, "简体中文")
+	hasText(t, tt, "English")
+	hasText(t, tt, "Could not save this setting: disk full")
+	if tt.HasText("简体中文") || len(f.calls) != 1 {
+		t.Fatalf("save rollback: %v", f.calls)
+	}
+	f.called(t, "SetSetting(language, zh-Hans)")
 }
 
 // Spec "Hotkey taken": an error, and the previous hotkey stays.

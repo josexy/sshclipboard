@@ -7,14 +7,16 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+
+	// MyGo's own strings in the app's languages.
+	_ "github.com/egoist/mygo/locales/zh-Hans"
 )
 
 //go:embed *.json
 var files embed.FS
 
-// Catalog holds the messages in en, the source language, and no other
-// language. It is registered with package i18n, which makes its languages
-// the app's.
+// Catalog holds the messages in en, the source language, and zh-Hans. It is
+// registered with package i18n, which makes its languages the app's.
 var Catalog *i18n.Catalog
 
 func init() {
@@ -233,6 +235,30 @@ func (msgs Messages) ConnErrorDetail(error string) string {
 	return Catalog.Format(msgs.locale, "connErrorDetail", map[string]any{"error": error})
 }
 
+// ActionFor says "{action}: {name}"
+// in the language the app shows.
+func ActionFor(action string, name string) string {
+	return i18n.Say(func(l string) string { return In(l).ActionFor(action, name) })
+}
+
+// ActionFor says "{action}: {name}"
+// in the language of msgs.
+func (msgs Messages) ActionFor(action string, name string) string {
+	return Catalog.Format(msgs.locale, "actionFor", map[string]any{"action": action, "name": name})
+}
+
+// TemplateFor says "{kind} Template"
+// in the language the app shows.
+func TemplateFor(kind string) string {
+	return i18n.Say(func(l string) string { return In(l).TemplateFor(kind) })
+}
+
+// TemplateFor says "{kind} Template"
+// in the language of msgs.
+func (msgs Messages) TemplateFor(kind string) string {
+	return Catalog.Format(msgs.locale, "templateFor", map[string]any{"kind": kind})
+}
+
 // Dismiss says "Dismiss"
 // in the language the app shows.
 func Dismiss() string {
@@ -341,16 +367,28 @@ func (msgs Messages) StartupRecovered(path string) string {
 	return Catalog.Format(msgs.locale, "startupRecovered", map[string]any{"path": path})
 }
 
-// StartupNewer says "This data was created by a newer version of SSHClipboard, which this version can't open: {error}"
+// SaveSettingFailed says "Could not save this setting: {error}"
 // in the language the app shows.
-func StartupNewer(error string) string {
-	return i18n.Say(func(l string) string { return In(l).StartupNewer(error) })
+func SaveSettingFailed(error string) string {
+	return i18n.Say(func(l string) string { return In(l).SaveSettingFailed(error) })
 }
 
-// StartupNewer says "This data was created by a newer version of SSHClipboard, which this version can't open: {error}"
+// SaveSettingFailed says "Could not save this setting: {error}"
 // in the language of msgs.
-func (msgs Messages) StartupNewer(error string) string {
-	return Catalog.Format(msgs.locale, "startupNewer", map[string]any{"error": error})
+func (msgs Messages) SaveSettingFailed(error string) string {
+	return Catalog.Format(msgs.locale, "saveSettingFailed", map[string]any{"error": error})
+}
+
+// StartupNewer says "This data was created by a newer version of SSHClipboard. The database uses schema version {found}. This version supp…"
+// in the language the app shows.
+func StartupNewer(found string, supported string) string {
+	return i18n.Say(func(l string) string { return In(l).StartupNewer(found, supported) })
+}
+
+// StartupNewer says "This data was created by a newer version of SSHClipboard. The database uses schema version {found}. This version supp…"
+// in the language of msgs.
+func (msgs Messages) StartupNewer(found string, supported string) string {
+	return Catalog.Format(msgs.locale, "startupNewer", map[string]any{"found": found, "supported": supported})
 }
 
 // SizeBytes says "{n} B"
@@ -1253,6 +1291,54 @@ func (msgs Messages) ReasonHostKeyChanged() string {
 	return Catalog.Format(msgs.locale, "reasonHostKeyChanged", nil)
 }
 
+// ReasonAuthRejected says "the server rejected the credentials"
+// in the language the app shows.
+func ReasonAuthRejected() string {
+	return i18n.Say(func(l string) string { return In(l).ReasonAuthRejected() })
+}
+
+// ReasonAuthRejected says "the server rejected the credentials"
+// in the language of msgs.
+func (msgs Messages) ReasonAuthRejected() string {
+	return Catalog.Format(msgs.locale, "reasonAuthRejected", nil)
+}
+
+// ReasonAgentNoKeys says "the SSH agent has no keys"
+// in the language the app shows.
+func ReasonAgentNoKeys() string {
+	return i18n.Say(func(l string) string { return In(l).ReasonAgentNoKeys() })
+}
+
+// ReasonAgentNoKeys says "the SSH agent has no keys"
+// in the language of msgs.
+func (msgs Messages) ReasonAgentNoKeys() string {
+	return Catalog.Format(msgs.locale, "reasonAgentNoKeys", nil)
+}
+
+// ReasonNoFreeName says "all file name suffixes from -1 to -999 are taken"
+// in the language the app shows.
+func ReasonNoFreeName() string {
+	return i18n.Say(func(l string) string { return In(l).ReasonNoFreeName() })
+}
+
+// ReasonNoFreeName says "all file name suffixes from -1 to -999 are taken"
+// in the language of msgs.
+func (msgs Messages) ReasonNoFreeName() string {
+	return Catalog.Format(msgs.locale, "reasonNoFreeName", nil)
+}
+
+// ReasonProfileDeleted says "the server of this entry was deleted"
+// in the language the app shows.
+func ReasonProfileDeleted() string {
+	return i18n.Say(func(l string) string { return In(l).ReasonProfileDeleted() })
+}
+
+// ReasonProfileDeleted says "the server of this entry was deleted"
+// in the language of msgs.
+func (msgs Messages) ReasonProfileDeleted() string {
+	return Catalog.Format(msgs.locale, "reasonProfileDeleted", nil)
+}
+
 // ReasonNoProfile says "no server is active"
 // in the language the app shows.
 func ReasonNoProfile() string {
@@ -1877,6 +1963,30 @@ func (msgs Messages) Testing() string {
 	return Catalog.Format(msgs.locale, "testing", nil)
 }
 
+// ProfileCopy says "{name} copy"
+// in the language the app shows.
+func ProfileCopy(name string) string {
+	return i18n.Say(func(l string) string { return In(l).ProfileCopy(name) })
+}
+
+// ProfileCopy says "{name} copy"
+// in the language of msgs.
+func (msgs Messages) ProfileCopy(name string) string {
+	return Catalog.Format(msgs.locale, "profileCopy", map[string]any{"name": name})
+}
+
+// ProfileCopyNumber says "{name} copy {number}"
+// in the language the app shows.
+func ProfileCopyNumber(name string, number string) string {
+	return i18n.Say(func(l string) string { return In(l).ProfileCopyNumber(name, number) })
+}
+
+// ProfileCopyNumber says "{name} copy {number}"
+// in the language of msgs.
+func (msgs Messages) ProfileCopyNumber(name string, number string) string {
+	return Catalog.Format(msgs.locale, "profileCopyNumber", map[string]any{"name": name, "number": number})
+}
+
 // Duplicate says "Duplicate"
 // in the language the app shows.
 func Duplicate() string {
@@ -1971,6 +2081,66 @@ func ErrFileMode() string {
 // in the language of msgs.
 func (msgs Messages) ErrFileMode() string {
 	return Catalog.Format(msgs.locale, "errFileMode", nil)
+}
+
+// ErrAuthMethod says "Select a supported authentication method"
+// in the language the app shows.
+func ErrAuthMethod() string {
+	return i18n.Say(func(l string) string { return In(l).ErrAuthMethod() })
+}
+
+// ErrAuthMethod says "Select a supported authentication method"
+// in the language of msgs.
+func (msgs Messages) ErrAuthMethod() string {
+	return Catalog.Format(msgs.locale, "errAuthMethod", nil)
+}
+
+// ErrProxyType says "Select a supported proxy type"
+// in the language the app shows.
+func ErrProxyType() string {
+	return i18n.Say(func(l string) string { return In(l).ErrProxyType() })
+}
+
+// ErrProxyType says "Select a supported proxy type"
+// in the language of msgs.
+func (msgs Messages) ErrProxyType() string {
+	return Catalog.Format(msgs.locale, "errProxyType", nil)
+}
+
+// ErrConflictPolicy says "Choose what to do if the file exists"
+// in the language the app shows.
+func ErrConflictPolicy() string {
+	return i18n.Say(func(l string) string { return In(l).ErrConflictPolicy() })
+}
+
+// ErrConflictPolicy says "Choose what to do if the file exists"
+// in the language of msgs.
+func (msgs Messages) ErrConflictPolicy() string {
+	return Catalog.Format(msgs.locale, "errConflictPolicy", nil)
+}
+
+// ErrRuleAction says "Choose whether to upload or skip"
+// in the language the app shows.
+func ErrRuleAction() string {
+	return i18n.Say(func(l string) string { return In(l).ErrRuleAction() })
+}
+
+// ErrRuleAction says "Choose whether to upload or skip"
+// in the language of msgs.
+func (msgs Messages) ErrRuleAction() string {
+	return Catalog.Format(msgs.locale, "errRuleAction", nil)
+}
+
+// ErrRemoteDirMissing says "The remote folder {dir} does not exist"
+// in the language the app shows.
+func ErrRemoteDirMissing(dir string) string {
+	return i18n.Say(func(l string) string { return In(l).ErrRemoteDirMissing(dir) })
+}
+
+// ErrRemoteDirMissing says "The remote folder {dir} does not exist"
+// in the language of msgs.
+func (msgs Messages) ErrRemoteDirMissing(dir string) string {
+	return Catalog.Format(msgs.locale, "errRemoteDirMissing", map[string]any{"dir": dir})
 }
 
 // ErrInvalid says "Invalid: {error}"
@@ -2211,6 +2381,30 @@ func RulesTitle() string {
 // in the language of msgs.
 func (msgs Messages) RulesTitle() string {
 	return Catalog.Format(msgs.locale, "rulesTitle", nil)
+}
+
+// DefaultSkipText says "Skip text"
+// in the language the app shows.
+func DefaultSkipText() string {
+	return i18n.Say(func(l string) string { return In(l).DefaultSkipText() })
+}
+
+// DefaultSkipText says "Skip text"
+// in the language of msgs.
+func (msgs Messages) DefaultSkipText() string {
+	return Catalog.Format(msgs.locale, "defaultSkipText", nil)
+}
+
+// DefaultSkipLarge says "Skip large files"
+// in the language the app shows.
+func DefaultSkipLarge() string {
+	return i18n.Say(func(l string) string { return In(l).DefaultSkipLarge() })
+}
+
+// DefaultSkipLarge says "Skip large files"
+// in the language of msgs.
+func (msgs Messages) DefaultSkipLarge() string {
+	return Catalog.Format(msgs.locale, "defaultSkipLarge", nil)
 }
 
 // RulesIntro says "Rules are checked from top to bottom; the first enabled rule that matches decides."
@@ -2919,6 +3113,54 @@ func GroupGeneral() string {
 // in the language of msgs.
 func (msgs Messages) GroupGeneral() string {
 	return Catalog.Format(msgs.locale, "groupGeneral", nil)
+}
+
+// Language says "Language"
+// in the language the app shows.
+func Language() string {
+	return i18n.Say(func(l string) string { return In(l).Language() })
+}
+
+// Language says "Language"
+// in the language of msgs.
+func (msgs Messages) Language() string {
+	return Catalog.Format(msgs.locale, "language", nil)
+}
+
+// LanguageSystem says "System"
+// in the language the app shows.
+func LanguageSystem() string {
+	return i18n.Say(func(l string) string { return In(l).LanguageSystem() })
+}
+
+// LanguageSystem says "System"
+// in the language of msgs.
+func (msgs Messages) LanguageSystem() string {
+	return Catalog.Format(msgs.locale, "languageSystem", nil)
+}
+
+// LanguageEnglish says "English"
+// in the language the app shows.
+func LanguageEnglish() string {
+	return i18n.Say(func(l string) string { return In(l).LanguageEnglish() })
+}
+
+// LanguageEnglish says "English"
+// in the language of msgs.
+func (msgs Messages) LanguageEnglish() string {
+	return Catalog.Format(msgs.locale, "languageEnglish", nil)
+}
+
+// LanguageChinese says "简体中文"
+// in the language the app shows.
+func LanguageChinese() string {
+	return i18n.Say(func(l string) string { return In(l).LanguageChinese() })
+}
+
+// LanguageChinese says "简体中文"
+// in the language of msgs.
+func (msgs Messages) LanguageChinese() string {
+	return Catalog.Format(msgs.locale, "languageChinese", nil)
 }
 
 // StartAtLogin says "Start at login"

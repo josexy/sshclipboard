@@ -31,20 +31,6 @@ type serverDraft struct {
 	saved, sessionOnly bool
 }
 
-func authLabels() []string {
-	return []string{locales.AuthPassword(), locales.AuthKey(), locales.AuthAgent()}
-}
-
-func authOf(label string) store.AuthMethod {
-	switch label {
-	case locales.AuthKey():
-		return store.AuthKey
-	case locales.AuthAgent():
-		return store.AuthAgent
-	}
-	return store.AuthPassword
-}
-
 func authLabel(m store.AuthMethod) string {
 	switch m {
 	case store.AuthKey:
@@ -55,36 +41,11 @@ func authLabel(m store.AuthMethod) string {
 	return locales.AuthPassword()
 }
 
-func proxyLabels() []string {
-	return []string{locales.ProxyNone(), locales.ProxySOCKS5()}
-}
-
-func proxyOf(label string) store.ProxyType {
-	if label == locales.ProxySOCKS5() {
-		return store.ProxySOCKS5
-	}
-	return store.ProxyNone
-}
-
 func proxyLabel(t store.ProxyType) string {
 	if t == store.ProxySOCKS5 {
 		return locales.ProxySOCKS5()
 	}
 	return locales.ProxyNone()
-}
-
-func conflictLabels() []string {
-	return []string{locales.ConflictRename(), locales.ConflictOverwrite(), locales.ConflictSkip()}
-}
-
-func conflictOf(label string) store.ConflictPolicy {
-	switch label {
-	case locales.ConflictOverwrite():
-		return store.ConflictOverwrite
-	case locales.ConflictSkip():
-		return store.ConflictSkip
-	}
-	return store.ConflictRename
 }
 
 func conflictLabel(p store.ConflictPolicy) string {
@@ -97,23 +58,27 @@ func conflictLabel(p store.ConflictPolicy) string {
 	return locales.ConflictRename()
 }
 
+func separatorLabel(value string) string {
+	if value == "\n" {
+		return locales.SeparatorNewline()
+	}
+	return locales.SeparatorSpace()
+}
+
 func newServerDraft(p store.Profile) *serverDraft {
-	fileMode, separator := "", locales.SeparatorSpace()
+	fileMode := ""
 	if p.FileMode >= 0 {
 		fileMode = "0" + strconv.FormatInt(int64(p.FileMode), 8)
 	}
-	if p.CopySeparator == "\n" {
-		separator = locales.SeparatorNewline()
-	}
 	return &serverDraft{
 		p: p, name: ui.NewSignal(p.Name), host: ui.NewSignal(p.Host), port: ui.NewSignal(strconv.Itoa(p.Port)),
-		username: ui.NewSignal(p.Username), auth: ui.NewSignal(authLabel(p.AuthMethod)), keyPath: ui.NewSignal(p.KeyPath),
+		username: ui.NewSignal(p.Username), auth: ui.NewSignal(string(p.AuthMethod)), keyPath: ui.NewSignal(p.KeyPath),
 		password: ui.NewSignal(""), passphrase: ui.NewSignal(""), proxyPass: ui.NewSignal(""),
-		proxy: ui.NewSignal(proxyLabel(p.Proxy.Type)), proxyHost: ui.NewSignal(p.Proxy.Host),
+		proxy: ui.NewSignal(string(p.Proxy.Type)), proxyHost: ui.NewSignal(p.Proxy.Host),
 		proxyPort: ui.NewSignal(strconv.Itoa(p.Proxy.Port)), proxyUsername: ui.NewSignal(p.Proxy.Username),
-		remoteDir: ui.NewSignal(p.RemoteDir), createDirs: ui.NewSignal(p.CreateDirs), conflict: ui.NewSignal(conflictLabel(p.ConflictPolicy)),
+		remoteDir: ui.NewSignal(p.RemoteDir), createDirs: ui.NewSignal(p.CreateDirs), conflict: ui.NewSignal(string(p.ConflictPolicy)),
 		fileMode: ui.NewSignal(fileMode), copyBack: ui.NewSignal(p.CopyBack), copyTemplate: ui.NewSignal(p.CopyTemplate),
-		separator: ui.NewSignal(separator), shellQuote: ui.NewSignal(p.ShellQuote),
+		separator: ui.NewSignal(p.CopySeparator), shellQuote: ui.NewSignal(p.ShellQuote),
 		errs: ui.NewSignalFunc[core.FieldErrors](nil, nil), formErr: ui.NewSignal(""),
 		saving: ui.NewSignal(false), testing: ui.NewSignal(false), test: ui.NewSignal[*sshconn.CheckResult](nil),
 	}
@@ -152,8 +117,8 @@ func (vm *serverDraft) input() (core.ProfileInput, core.FieldErrors) {
 		}
 		p.FileMode = int(v)
 	}
-	p.AuthMethod = authOf(vm.auth.Peek())
-	p.Proxy.Type = proxyOf(vm.proxy.Peek())
+	p.AuthMethod = store.AuthMethod(vm.auth.Peek())
+	p.Proxy.Type = store.ProxyType(vm.proxy.Peek())
 	// A disabled proxy keeps its last saved port.
 	if p.Proxy.Enabled() {
 		port, err := strconv.Atoi(strings.TrimSpace(vm.proxyPort.Peek()))
@@ -162,11 +127,8 @@ func (vm *serverDraft) input() (core.ProfileInput, core.FieldErrors) {
 		}
 		p.Proxy.Port = port
 	}
-	p.ConflictPolicy = conflictOf(vm.conflict.Peek())
-	p.CopySeparator = " "
-	if vm.separator.Peek() == locales.SeparatorNewline() {
-		p.CopySeparator = "\n"
-	}
+	p.ConflictPolicy = store.ConflictPolicy(vm.conflict.Peek())
+	p.CopySeparator = vm.separator.Peek()
 	in := core.ProfileInput{Profile: p}
 	if vm.password.Peek() != "" {
 		in.Password = core.SecretInput{Value: vm.password.Peek(), Set: true}
@@ -235,7 +197,9 @@ func (a *App) serverForm(vm *serverDraft) {
 			return vm.name.Get()
 		}, 18).Style(s.Grow(1))
 	})
-	ui.Show(func() bool { return vm.formErr.Get() != "" }, func() { ui.Text(vm.formErr).Style(s.TextColor(t.Danger)).Role(ui.RoleAlert) })
+	ui.Show(func() bool { return vm.formErr.Get() != "" }, func() {
+		ui.Text(func() string { return locales.SomethingWrong(vm.formErr.Get()) }).Style(s.TextColor(t.Danger)).Role(ui.RoleAlert)
+	})
 	if vm.sessionOnly {
 		ui.Text(locales.SecretSessionOnly()).Style(s.TextColor(t.Warning))
 	}
@@ -265,8 +229,9 @@ func (a *App) serverForm(vm *serverDraft) {
 			ui.Show(func() bool { p := a.state.Get().Active; return p == nil || p.ID != id }, func() {
 				button(iconCircleDot, locales.MakeActive()).OnClick(func() { a.ctrl.SetActiveProfile(id, nil) })
 			})
-			iconButton(iconCopy, locales.Duplicate(), locales.Duplicate()).OnClick(func() { a.ctrl.DuplicateProfile(id, nil) })
-			iconButton(iconTrash, locales.Delete(), locales.Delete()).OnClick(func() { deleteOpen.Set(true) })
+			duplicate, remove := locales.Duplicate(), locales.Delete()
+			iconButton(iconCopy, duplicate, duplicate).OnClick(func() { a.ctrl.DuplicateProfile(id, nil) })
+			iconButton(iconTrash, remove, remove).OnClick(func() { deleteOpen.Set(true) })
 		}
 		if vm.saved {
 			iconText(iconCheck, locales.Saved(), t.Success).Style(s.AlignSelf(s.Center)).Role(ui.RoleStatus)
@@ -280,7 +245,13 @@ func (a *App) serverForm(vm *serverDraft) {
 			if r.OK() {
 				iconText(iconCircleCheck, locales.TestOK(r.Dir), t.Success)
 			} else {
-				iconText(iconCircleX, locales.TestFailed(StepText(r.Step), r.Err.Error()), t.Danger)
+				iconText(iconCircleX, func() string {
+					detail := ReasonText(core.FailureReason(r.Err))
+					if r.Dir != "" && errors.Is(r.Err, sshconn.ErrRemoteDirMissing) {
+						detail = locales.ErrRemoteDirMissing(r.Dir)
+					}
+					return locales.TestFailed(StepText(r.Step), detail)
+				}, t.Danger)
 			}
 		})
 	})
@@ -298,10 +269,10 @@ func (a *App) serverForm(vm *serverDraft) {
 			ui.TextInput(vm.username).Style(s.MaxWidth(320))
 		}).Error(errOf(core.FieldUsername))
 		serverField(locales.FieldAuth(), func() {
-			ui.Select(vm.auth, authLabels()).Style(s.MaxWidth(200))
+			selectNamed(vm.auth, authLabel, store.AuthPassword, store.AuthKey, store.AuthAgent).Style(s.MaxWidth(200))
 		})
 		ui.DynamicOn(vm.auth.Get, func(method string) {
-			switch authOf(method) {
+			switch store.AuthMethod(method) {
 			case store.AuthPassword:
 				ph := func() string { return savedHint(a.state.Get().Saved[vm.p.ID].Password) }
 				serverField(locales.FieldPassword(), func() {
@@ -340,7 +311,7 @@ func (a *App) serverForm(vm *serverDraft) {
 			ui.Switch(vm.createDirs, "")
 		}).Style(s.Align(s.Start))
 		serverField(locales.FieldConflict(), func() {
-			ui.Select(vm.conflict, conflictLabels()).Style(s.MaxWidth(200))
+			selectNamed(vm.conflict, conflictLabel, store.ConflictRename, store.ConflictOverwrite, store.ConflictSkip).Style(s.MaxWidth(200))
 		})
 		serverField(locales.FieldFileMode(), func() {
 			ui.TextInput(vm.fileMode).Placeholder("0644").Style(s.MaxWidth(100))
@@ -355,21 +326,23 @@ func (a *App) serverForm(vm *serverDraft) {
 		}).
 			Description(locales.CopyTemplateHint()).Error(errOf(core.FieldTemplate))
 		serverField(locales.FieldSeparator(), func() {
-			ui.Select(vm.separator, []string{locales.SeparatorSpace(), locales.SeparatorNewline()}).Style(s.MaxWidth(200))
+			selectNamed(vm.separator, separatorLabel, " ", "\n").Style(s.MaxWidth(200))
 		})
 		serverField(locales.FieldShellQuote(), func() {
 			ui.Switch(vm.shellQuote, "")
 		}).Style(s.Align(s.Start))
 	})
 
-	ui.AlertDialog(deleteOpen, func() string { return locales.DeleteServerTitle(vm.name.Get()) }, locales.DeleteServerMessage(),
-		ui.AlertButton{Label: locales.Cancel()}, ui.AlertButton{Label: locales.Delete(), Destructive: true, OnClick: func() {
-			a.ctrl.DeleteProfile(id, func(err error) {
-				if err == nil && a.server.Peek() == vm {
-					a.server.Set(nil)
-				}
-			})
-		}})
+	localizedAlert(func(m locales.Messages) {
+		ui.AlertDialog(deleteOpen, func() string { return m.DeleteServerTitle(vm.name.Get()) }, m.DeleteServerMessage(),
+			ui.AlertButton{Label: m.Cancel()}, ui.AlertButton{Label: m.Delete(), Destructive: true, OnClick: func() {
+				a.ctrl.DeleteProfile(id, func(err error) {
+					if err == nil && a.server.Peek() == vm {
+						a.server.Set(nil)
+					}
+				})
+			}})
+	})
 }
 
 func serverField(label string, control func()) *ui.FieldElement {
@@ -379,10 +352,10 @@ func serverField(label string, control func()) *ui.FieldElement {
 func (a *App) proxyFields(vm *serverDraft) {
 	errOf := vm.errorFor
 	serverField(locales.FieldProxy(), func() {
-		ui.Select(vm.proxy, proxyLabels()).Style(s.MaxWidth(200))
+		selectNamed(vm.proxy, proxyLabel, store.ProxyNone, store.ProxySOCKS5).Style(s.MaxWidth(200))
 	}).
 		Description(locales.ProxyHint())
-	ui.Show(func() bool { return proxyOf(vm.proxy.Get()) == store.ProxySOCKS5 }, func() {
+	ui.Show(func() bool { return store.ProxyType(vm.proxy.Get()) == store.ProxySOCKS5 }, func() {
 		serverField(locales.FieldProxyHost(), func() {
 			ui.TextInput(vm.proxyHost).Style(s.MaxWidth(320))
 		}).
@@ -420,7 +393,7 @@ func (a *App) saveServer(vm *serverDraft) {
 		case errors.As(err, &fe):
 			vm.errs.Set(fe)
 		case err != nil:
-			vm.formErr.Set(locales.SomethingWrong(err.Error()))
+			vm.formErr.Set(err.Error())
 		default:
 			next := newServerDraft(res.Profile)
 			next.saved, next.sessionOnly = true, res.SessionOnly

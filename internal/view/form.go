@@ -7,7 +7,28 @@ import (
 
 // leftAlignedField keeps the label beside its control, help and errors.
 func leftAlignedField(labelWidth float32, label string, control func()) *ui.FieldElement {
+	f := leftAlignedGroup(labelWidth, label, control)
+	// Field copies a plain label to unnamed controls. Bind the accessible
+	// name as well so it keeps following the displayed translation.
+	if c := f.Control(); c.Valid() {
+		c.Label(label)
+	}
+	return f
+}
+
+// Groups have controls with individual accessible names.
+func leftAlignedGroup(labelWidth float32, label string, control func()) *ui.FieldElement {
 	return ui.Field(label, control).Style(s.Columns(s.Tracks(s.Fixed(labelWidth), s.Fr(1))), s.GapX(12), s.Align(s.Baseline))
+}
+
+// selectNamed keeps stable values in drafts. Only the option labels follow
+// the current language, including while the menu is open.
+func selectNamed[T ~string](v *ui.Signal[string], name func(T) string, choices ...T) ui.Element {
+	keys := make([]string, len(choices))
+	for i, c := range choices {
+		keys[i] = string(c)
+	}
+	return ui.SelectNamed(v, keys, func(key string) string { return name(T(key)) })
 }
 
 // follow seeds an editable control and follows changes from the controller.

@@ -103,6 +103,10 @@ const (
 	ReasonSourceNotFound   = "@source-not-found"
 	ReasonRemoteDirMissing = "@remote-dir-missing"
 	ReasonHostKeyChanged   = "@host-key-changed"
+	ReasonAuthRejected     = "@auth-rejected"
+	ReasonAgentNoKeys      = "@agent-no-keys"
+	ReasonNoFreeName       = "@no-free-name"
+	ReasonProfileDeleted   = "@profile-deleted"
 	ReasonNoProfile        = "@no-profile"
 	ReasonCancelled        = "@cancelled"
 )

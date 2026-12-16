@@ -103,12 +103,12 @@ func primaryButton(svg *ui.SVG, label string) ui.Element {
 
 // iconButton is a button showing only an icon: label names it for
 // assistive technology, and tip shows as the pointer rests on it.
-func iconButton(svg *ui.SVG, label, tip string) ui.Element {
+func iconButton[V ui.StringValue](svg *ui.SVG, label V, tip string) ui.Element {
 	return ui.Button("").Label(label).Tooltip(tip).Children(func() { icon(svg) })
 }
 
 // iconText shows an icon before text in one color, as a status message.
-func iconText(svg *ui.SVG, text string, color s.Color) ui.Element {
+func iconText[V ui.StringValue](svg *ui.SVG, text V, color s.Color) ui.Element {
 	return ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(color)).Children(func() {
 		icon(svg).Style(s.NoShrink(true))
 		ui.Text(text)

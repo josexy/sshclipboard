@@ -47,11 +47,14 @@ func TestWriteFailureLeavesRulesUnchanged(t *testing.T) {
 	if err := st.Settings.Set(ctx, KeyStartAtLogin, true); !errors.Is(err, errFull) {
 		t.Errorf("setting: %v", err)
 	}
+	if err := st.Settings.Set(ctx, KeyLanguage, LanguageChinese); !errors.Is(err, errFull) {
+		t.Errorf("language: %v", err)
+	}
 	after, err := st.Rules.List(ctx)
 	if err != nil || len(after) != len(before) || after[0].Name != before[0].Name {
 		t.Errorf("rules changed: %+v", after)
 	}
-	if s, _ := st.Settings.Load(ctx); s.StartAtLogin {
+	if s, err := st.Settings.Load(ctx); err != nil || s.StartAtLogin || s.Language != LanguageSystem {
 		t.Error("a failed setting took effect")
 	}
 }

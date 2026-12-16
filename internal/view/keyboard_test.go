@@ -151,6 +151,15 @@ func TestKeyboardSettings(t *testing.T) {
 	click(t, tt, "Settings")
 	checkTraversal(t, tt)
 
+	focusByTab(t, tt, "Language")
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	f.called(t, "SetSetting(language, zh-Hans)")
+	if !tt.Focused("Language") {
+		t.Error("language selector lost focus")
+	}
+
 	focusByTab(t, tt, "Start at login")
 	tt.Key(0, ui.KeySpace)
 	f.called(t, "SetSetting(start_at_login, true)")

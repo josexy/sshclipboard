@@ -140,7 +140,7 @@ func (a *App) activityPage() {
 				icon(iconCircleCheck).Style(s.TextColor(t.Success))
 				ui.Text(locales.SummaryUploaded(sum.Uploaded)).Style(s.FontWeight(s.Bold))
 			})
-			iconText(iconHardDriveUpload, locales.SummaryBytes(HumanSize(sum.Bytes)), t.TextMuted)
+			iconText(iconHardDriveUpload, func() string { return locales.SummaryBytes(HumanSize(sum.Bytes)) }, t.TextMuted)
 			failed := t.TextMuted
 			if sum.Failed > 0 {
 				failed = t.Danger
@@ -176,9 +176,9 @@ func (a *App) activityPage() {
 		a.activityPagination()
 	}, func() {
 		ui.DynamicOn(func() bool { return !sameHistoryCriteria(a.state.Get().Filter, store.Filter{}) }, func(filtered bool) {
-			msg, svg := locales.ActivityEmpty(), iconClipboardList
+			msg, svg := locales.ActivityEmpty, iconClipboardList
 			if filtered {
-				msg, svg = locales.ActivityNoMatch(), iconSearchX
+				msg, svg = locales.ActivityNoMatch, iconSearchX
 			}
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.Padding(24, 0), s.TextColor(t.TextMuted)).Children(func() {
 				ui.Icon(svg).Style(s.Width(40), s.Height(40))
@@ -186,8 +186,10 @@ func (a *App) activityPage() {
 			})
 		})
 	})
-	ui.AlertDialog(clearOpen, locales.ClearTitle(), locales.ClearMessage(), ui.AlertButton{Label: locales.Cancel()},
-		ui.AlertButton{Label: locales.ClearConfirm(), Destructive: true, OnClick: func() { a.ctrl.ClearHistory(nil) }})
+	localizedAlert(func(m locales.Messages) {
+		ui.AlertDialog(clearOpen, m.ClearTitle(), m.ClearMessage(), ui.AlertButton{Label: m.Cancel()},
+			ui.AlertButton{Label: m.ClearConfirm(), Destructive: true, OnClick: func() { a.ctrl.ClearHistory(nil) }})
+	})
 	// Selections are keys. The table stops highlighting a missing key but
 	// leaves the signal unchanged, so clear it before a later page can reuse it.
 	ui.Watch(a.state.Get, func(st, _ *core.State) {
@@ -237,12 +239,12 @@ func (a *App) historyTable(rows ui.Reader[[]store.HistoryEntry]) {
 	vm := &a.activity
 	files := localFiles(rows)
 	cols := []ui.TableColumn{
-		{Title: locales.ColPreview(), Width: 84},
+		{Title: locales.ColPreview(), Width: 80},
 		{Title: locales.ColName()},
-		{Title: locales.ColStatus(), Width: 150},
+		{Title: locales.ColStatus(), Width: 120},
 		{Title: locales.ColRemotePath()},
-		{Title: locales.ColSize(), Width: 80, Align: s.End},
-		{Title: locales.ColTime(), Width: 120},
+		{Title: locales.ColSize(), Width: 72, Align: s.End},
+		{Title: locales.ColTime(), Width: 92},
 	}
 
 	table := ui.Table(rows.Get, func(e store.HistoryEntry) int64 { return e.ID }, cols, func(e store.HistoryEntry, col int) {
@@ -384,7 +386,7 @@ func (a *App) previewDialog(rows ui.Reader[[]store.HistoryEntry], reveal func(in
 					})
 				case pc.text != nil:
 					if pc.truncated {
-						ui.Text(locales.PreviewTruncated(HumanSize(previewTextLimit), HumanSize(pc.size))).
+						ui.Text(func() string { return locales.PreviewTruncated(HumanSize(previewTextLimit), HumanSize(pc.size)) }).
 							Style(s.TextColor(t.TextMuted)).Role(ui.RoleStatus)
 					}
 					// Keyed by entry, a text starts at its top with nothing
@@ -453,15 +455,13 @@ func (a *App) activityCell(e store.HistoryEntry, col int) {
 		}
 	case 1:
 		ui.Text(e.OriginalName).Style(s.TextColor(fg(t.Text)), s.SingleLine(true))
-		detail := locales.EntryRule(RuleText(e.RuleName))
-		if e.RuleName == "" {
-			detail = ""
-		}
-		if e.Error != "" {
-			detail = ReasonText(e.Error)
-		}
-		if detail != "" {
-			ui.Text(detail).Style(s.TextColor(fg(t.TextMuted)), s.FontSize(12), s.SingleLine(true))
+		if e.Error != "" || e.RuleName != "" {
+			ui.Text(func() string {
+				if e.Error != "" {
+					return ReasonText(e.Error)
+				}
+				return locales.EntryRule(RuleText(e.RuleName))
+			}).Style(s.TextColor(fg(t.TextMuted)), s.FontSize(12), s.SingleLine(true))
 		}
 	case 2:
 		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(fg(StatusColor(e.Status)))).Children(func() {
@@ -474,7 +474,7 @@ func (a *App) activityCell(e store.HistoryEntry, col int) {
 				ui.ProgressBar(func() float64 {
 					p := progress.Get()
 					return float64(p.Sent) / float64(max(p.Total, 1))
-				}).Style(s.Width(110))
+				}).Style(s.Width(s.Fill), s.MaxWidth(110))
 				ui.Text(func() string {
 					p := progress.Get()
 					return locales.Progress(int(p.Sent*100/max(p.Total, 1)), HumanSize(int64(p.Speed)))

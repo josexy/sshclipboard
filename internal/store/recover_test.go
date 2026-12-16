@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/josexy/sshclipboard/locales"
 )
 
 func TestCorruptDatabaseRecovered(t *testing.T) {
@@ -20,7 +22,7 @@ func TestCorruptDatabaseRecovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 11, 12, 15, 30, 45, 0, time.Local)
-	st, err := openWith(context.Background(), path, schema{appMigrations, seedStatements}, func() time.Time { return at })
+	st, err := openWith(context.Background(), path, appSchema(locales.In("zh-Hans")), func() time.Time { return at })
 	if err != nil {
 		t.Fatalf("open after corruption: %v", err)
 	}
@@ -36,7 +38,7 @@ func TestCorruptDatabaseRecovered(t *testing.T) {
 	}
 	// The app starts with defaults.
 	rules, err := st.Rules.List(context.Background())
-	if err != nil || len(rules) != 2 {
+	if err != nil || len(rules) != 2 || rules[0].Name != "跳过文本" || rules[1].Name != "跳过大文件" {
 		t.Errorf("fresh database rules %v, %v", rules, err)
 	}
 }

@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/josexy/sshclipboard/internal/naming"
 	"github.com/josexy/sshclipboard/internal/secret"
 	"github.com/josexy/sshclipboard/internal/sshconn"
 	"github.com/josexy/sshclipboard/internal/sshconn/sshtest"
 	"github.com/josexy/sshclipboard/internal/store"
+	"github.com/josexy/sshclipboard/locales"
 )
 
 // gate holds uploads of files whose name contains "slow" until released.
@@ -116,20 +118,19 @@ func TestDeleteActiveProfile(t *testing.T) {
 func TestDuplicateProfile(t *testing.T) {
 	e := newEnv(t, envOpts{})
 	p := e.addProfile("dev-box", nil)
-	if err := call(t, func(d func(error)) { e.c.DuplicateProfile(p.ID, d) }); err != nil {
-		t.Fatal(err)
-	}
-	if err := call(t, func(d func(error)) { e.c.DuplicateProfile(p.ID, d) }); err != nil {
-		t.Fatal(err)
+	for _, lang := range []string{"en", "zh-Hans", "en", "zh-Hans"} {
+		if err := call(t, func(d func(error)) { e.c.duplicateProfile(p.ID, locales.In(lang), d) }); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var names []string
 	for _, q := range e.c.State().Profiles {
 		names = append(names, q.Name)
 		if pw, err := e.sec.Get(q.ID, secret.Password); err != nil || pw != "secret" {
-			t.Errorf("%s password %q %v", q.Name, pw, err)
+			t.Errorf("%s did not retain its password", q.Name)
 		}
 	}
-	if strings.Join(names, ",") != "dev-box,dev-box copy,dev-box copy 2" {
+	if strings.Join(names, ",") != "dev-box,dev-box copy,dev-box copy 2,dev-box 副本,dev-box 副本 2" {
 		t.Errorf("names %v", names)
 	}
 }
@@ -138,11 +139,19 @@ func TestSaveProfileRejectsTraversalAndUnknownCopyToken(t *testing.T) {
 	e := newEnv(t, envOpts{})
 	p := store.NewProfile()
 	p.Name, p.Host, p.Username = "x", "h", "u"
-	p.RemoteDir, p.CopyTemplate = "~/clipboard/../../etc", "{paht}"
+	p.RemoteDir, p.CopyTemplate = "~/clipboard/../../etc", "路径 {paht}"
 	ch := make(chan error, 1)
 	e.c.SaveProfile(ProfileInput{Profile: p}, func(_ SaveResult, err error) { ch <- err })
 	fe, ok := (<-ch).(FieldErrors)
 	if !ok || fe[FieldRemoteDir] == nil || fe[FieldTemplate] == nil {
-		t.Errorf("got %v", fe)
+		t.Fatalf("got %v", fe)
+	}
+	if pe, ok := fe[FieldTemplate].(*naming.ParseError); !ok || pe.Kind != naming.ErrUnknownToken || pe.Pos != 4 || pe.Token != "{paht}" {
+		t.Errorf("expected a translatable error for the fourth character, got %v", fe[FieldTemplate])
+	}
+	p.CopyTemplate = "{path} 路径{pa"
+	validateTemplates(p, fe)
+	if pe, ok := fe[FieldTemplate].(*naming.ParseError); !ok || pe.Kind != naming.ErrUnbalanced || pe.Pos != 10 {
+		t.Errorf("unbalanced token: %v", fe[FieldTemplate])
 	}
 }

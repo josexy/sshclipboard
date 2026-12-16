@@ -64,6 +64,29 @@ func TestSettingsRepo(t *testing.T) {
 	}
 }
 
+func TestLanguagePreference(t *testing.T) {
+	st := storetest.Open(t)
+	for _, lang := range []store.Language{store.LanguageEnglish, store.LanguageSystem, store.LanguageChinese} {
+		if err := st.Settings.Set(ctx, store.KeyLanguage, lang); err != nil {
+			t.Fatal(err)
+		}
+		other := storetest.OpenAt(t, st.Path())
+		if got := must[store.Settings](t)(other.Settings.Load(ctx)); got.Language != lang {
+			t.Errorf("language %q, want %q", got.Language, lang)
+		}
+	}
+	s := must[store.Settings](t)(st.Settings.Load(ctx))
+	for _, bad := range []store.Language{"", "中文", "fr"} {
+		s.Language = bad
+		if st.Settings.Set(ctx, store.KeyLanguage, bad) == nil || st.Settings.Save(ctx, s) == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	if got := must[store.Settings](t)(st.Settings.Load(ctx)); got.Language != store.LanguageChinese {
+		t.Errorf("bad language overwrote a saved choice: %q", got.Language)
+	}
+}
+
 func newProfile(name string) store.Profile {
 	p := store.NewProfile()
 	p.Name, p.Host, p.Username = name, "10.0.0.5", "alice"
