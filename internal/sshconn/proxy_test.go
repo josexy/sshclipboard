@@ -60,12 +60,7 @@ func TestDialThroughSOCKS5(t *testing.T) {
 	if s.Accepted() != 1 {
 		t.Errorf("the server accepted %d connections", s.Accepted())
 	}
-}
 
-func TestDialThroughSOCKS5HostKeyIsTheServers(t *testing.T) {
-	s := sshtest.Start(t, sshtest.Options{})
-	px := startProxy(t, sshtest.SOCKS5Options{})
-	tg, _ := viaProxy(t, s, px, "")
 	_, err := pwConfig(&fakeKnown{}, "").Dial(bg, tg)
 	hk := hostKeyErr(t, err)
 	if hk.Host != internalName || hk.Port != s.Port {

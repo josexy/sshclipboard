@@ -8,6 +8,46 @@ import (
 	"github.com/josexy/sshclipboard/internal/store"
 )
 
+func TestShouldNotify(t *testing.T) {
+	for _, c := range []struct {
+		policy store.NotifyPolicy
+		kind   NoticeKind
+		want   bool
+	}{
+		{store.NotifyAll, NoticeUploaded, true},
+		{store.NotifyAll, NoticeFailed, true},
+		{store.NotifyErrors, NoticeUploaded, false},
+		{store.NotifyErrors, NoticeFailed, true},
+		{store.NotifyOff, NoticeUploaded, false},
+		{store.NotifyOff, NoticeFailed, false},
+		// Verification and close-to-tray notices are not upload outcomes.
+		{store.NotifyOff, NoticeHostKey, true},
+		{store.NotifyOff, NoticeStillRunning, true},
+	} {
+		if got := ShouldNotify(c.policy, c.kind); got != c.want {
+			t.Errorf("ShouldNotify(%s, %d) = %v", c.policy, c.kind, got)
+		}
+	}
+}
+
+func TestDeriveTray(t *testing.T) {
+	for _, c := range []struct {
+		monitoring, uploading, err bool
+		want                       TrayState
+	}{
+		{true, false, false, TrayMonitoring},
+		{false, false, false, TrayPaused},
+		{true, true, false, TrayUploading},
+		{false, true, false, TrayUploading},
+		{true, true, true, TrayError},
+		{false, false, true, TrayError},
+	} {
+		if got := DeriveTray(c.monitoring, c.uploading, c.err); got != c.want {
+			t.Errorf("DeriveTray(%v, %v, %v) = %s, want %s", c.monitoring, c.uploading, c.err, got, c.want)
+		}
+	}
+}
+
 func kinds(items []TrayItem) []TrayItemKind {
 	var out []TrayItemKind
 	for _, it := range items {
@@ -16,7 +56,7 @@ func kinds(items []TrayItem) []TrayItemKind {
 	return out
 }
 
-// Task 12.2: the tray menu model for each state.
+// The tray menu model for each state.
 func TestTrayModel(t *testing.T) {
 	dev, prod := store.Profile{ID: 1, Name: "dev-box"}, store.Profile{ID: 2, Name: "prod-box"}
 	s := &State{Settings: store.Settings{Monitoring: true}, Profiles: []store.Profile{dev, prod}, Active: &dev, Tray: TrayMonitoring}
@@ -80,8 +120,8 @@ func (f *fakeRegistrar) Unregister(acc string) {
 	delete(f.held, acc)
 }
 
-// Task 12.3: register the new hotkey before unregistering the old one;
-// spec "Hotkey taken" keeps the previous one.
+// Register the new hotkey before unregistering the old one; spec
+// "Hotkey taken" keeps the previous one.
 func TestHotkeySwap(t *testing.T) {
 	reg := &fakeRegistrar{held: map[string]bool{}, taken: map[string]bool{"Ctrl+C": true}}
 	pressed := 0
@@ -127,5 +167,66 @@ func TestHotkeySettingTaken(t *testing.T) {
 	}
 	if s, _ := e.st.Settings.Load(ctx); s.Hotkey != store.DefaultHotkey || h.Current() != store.DefaultHotkey {
 		t.Errorf("setting %q, registered %q", s.Hotkey, h.Current())
+	}
+}
+
+func prof(edit func(*store.Profile)) store.Profile {
+	p := store.NewProfile()
+	p.Name, p.Host, p.Port, p.Username = "dev-box", "10.0.0.5", 22, "alice"
+	if edit != nil {
+		edit(&p)
+	}
+	return p
+}
+
+func TestCopyBackText(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		p     store.Profile
+		paths []string
+		want  string
+	}{
+		// Spec "Screenshot path copied back".
+		{"default", prof(nil), []string{"/home/alice/clipboard/screenshot_20261112-153045.png"},
+			"/home/alice/clipboard/screenshot_20261112-153045.png"},
+		// Spec "Multiple files".
+		{"multiple", prof(nil), []string{"/srv/in/a.txt", "/srv/in/b.txt"}, "/srv/in/a.txt /srv/in/b.txt"},
+		{"newline", prof(func(p *store.Profile) { p.CopySeparator = "\n" }), []string{"/a", "/b"}, "/a\n/b"},
+		// Spec "Prefixed reference".
+		{"prefixed", prof(func(p *store.Profile) { p.CopyTemplate = "@{path}" }), []string{"/home/alice/clipboard/a.png"},
+			"@/home/alice/clipboard/a.png"},
+		// Spec "Path with spaces".
+		{"spaces", prof(nil), []string{"/srv/in/My Report.pdf"}, "'/srv/in/My Report.pdf'"},
+		{"no quoting", prof(func(p *store.Profile) { p.ShellQuote = false }), []string{"/srv/in/My Report.pdf"}, "/srv/in/My Report.pdf"},
+		// Spec "scp-style reference".
+		{"scp", prof(func(p *store.Profile) { p.CopyTemplate = "{user}@{host}:{path}" }), []string{"/srv/in/a.txt"},
+			"alice@10.0.0.5:/srv/in/a.txt"},
+		{"all tokens", prof(func(p *store.Profile) { p.CopyTemplate = "{profile} {port} {dir} {name}"; p.Port = 2222 }),
+			[]string{"/srv/my in/a b.txt"}, "dev-box 2222 '/srv/my in' 'a b.txt'"},
+		{"quote in name", prof(nil), []string{"/srv/it's.txt"}, `'/srv/it'\''s.txt'`},
+	} {
+		if got := CopyBackText(c.p, c.paths); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"/home/a/b.png": "/home/a/b.png", "a-b_c.d:e,f@g%h+i=j": "a-b_c.d:e,f@g%h+i=j",
+		"": "''", "a b": "'a b'", "$HOME": "'$HOME'", "a;b": "'a;b'", "~x": "'~x'", "x*": "'x*'",
+	} {
+		if got := ShellQuote(in); got != want {
+			t.Errorf("ShellQuote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestValidateCopyTemplate(t *testing.T) {
+	if tok := ValidateCopyTemplate("{user}@{host}:{path}"); tok != "" {
+		t.Error(tok)
+	}
+	if tok := ValidateCopyTemplate("@{paht}"); tok != "{paht}" {
+		t.Error(tok)
 	}
 }

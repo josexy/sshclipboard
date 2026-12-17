@@ -75,7 +75,7 @@ func TestShellPromptDismissal(t *testing.T) {
 	}
 }
 
-// Task 11.1: every page opens from the sidebar with the header kept, and
+// Every page opens from the sidebar with the header kept, and
 // the header commands the Controller.
 func TestShellNavigatesEveryPage(t *testing.T) {
 	f := newFake()
@@ -100,33 +100,17 @@ func TestShellNavigatesEveryPage(t *testing.T) {
 	}
 }
 
+// The header: the active server select, Upload now, and the monitoring
+// toggle, an icon whose name stays stable while its tooltip follows the
+// state and the language.
 func TestShellHeader(t *testing.T) {
 	f := newFake()
 	_, tt := newTester(t, f)
-	hasText(t, tt, "dev-box")
-	// The icon-only toggle keeps a stable accessible name.
-	click(t, tt, "Monitoring")
-	f.called(t, "SetMonitoring(false)")
-	tt.Frame()
-	if info, ok := tt.AccessByRole(ui.RoleSwitch, "Monitoring"); !ok || info.Checked {
-		t.Error("the switch still shows monitoring on")
-	}
-	click(t, tt, "Monitoring")
-	f.called(t, "SetMonitoring(true)")
-
-	click(t, tt, "Upload now")
-	f.called(t, "CaptureNow()")
-
-	// The active server select.
+	defer tt.SetLocale("")
 	click(t, tt, "dev-box")
 	click(t, tt, "prod-box")
 	f.called(t, "SetActiveProfile(2)")
-}
 
-func TestHeaderMonitoringIcon(t *testing.T) {
-	f := newFake()
-	_, tt := newTester(t, f)
-	defer tt.SetLocale("")
 	tt.Resize(860, 560)
 	check := func(name, tip string, on bool) {
 		t.Helper()
@@ -136,18 +120,20 @@ func TestHeaderMonitoringIcon(t *testing.T) {
 		}
 	}
 	check("Monitoring", "Monitoring clipboard · Click to pause", true)
-	focusByTab(t, tt, "Monitoring")
-	tt.Key(0, ui.KeySpace)
+	click(t, tt, "Monitoring")
 	f.called(t, "SetMonitoring(false)")
 	check("Monitoring", "Monitoring paused · Click to resume", false)
 	switchLocale(t, f, tt, "zh-Hans")
 	check("监听剪贴板", "监听已暂停 · 点击恢复", false)
-	if !tt.Focused("监听剪贴板") {
-		t.Fatal("icon change lost keyboard focus")
-	}
+	focusByTab(t, tt, "监听剪贴板")
 	tt.Key(0, ui.KeyEnter)
 	f.called(t, "SetMonitoring(true)")
 	check("监听剪贴板", "正在监听剪贴板 · 点击暂停", true)
+	if !tt.Focused("监听剪贴板") {
+		t.Fatal("icon change lost keyboard focus")
+	}
+	tt.Key(0, ui.KeySpace)
+	f.called(t, "SetMonitoring(false)")
 	if upload, ok := tt.AccessByRole(ui.RoleButton, "立即上传剪贴板内容"); !ok || upload.Description != "立即上传剪贴板内容（Ctrl+Alt+U）" {
 		t.Errorf("upload button lost its full name or shortcut: %+v", upload)
 	}

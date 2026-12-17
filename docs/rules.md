@@ -89,7 +89,7 @@ what will happen.
 ## Examples
 
 Every row is checked by `TestDocsRulesExamples` in
-`internal/rules/docs_test.go`. A rule is written as its action and its
+`internal/rules/rules_test.go`. A rule is written as its action and its
 conditions: `kind=`, `ext=`, `glob=`, `min=`/`max=` (size), `maxwidth=`,
 `regex=`, and `dir=` for a folder override. Rules are listed top to bottom,
 separated by `;`. The server's default folder is `~/clipboard`, and

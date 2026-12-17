@@ -160,25 +160,31 @@ func TestServersInvalidFields(t *testing.T) {
 	hasText(t, tt, "Another server already uses this name")
 }
 
-// Secrets are never shown: a stored password only says so.
+// Secrets are never shown: a stored password or proxy password only says
+// so, and an untouched field leaves it as it is.
 func TestServersSecretsNeverPrefill(t *testing.T) {
 	f := newFake()
+	f.edit(func(s *core.State) {
+		s.Profiles[0].Proxy = store.Proxy{Type: store.ProxySOCKS5, Host: "127.0.0.1", Port: 1080, Username: "bob"}
+		s.Saved[1] = core.SavedSecrets{Password: true, ProxyPassword: true}
+	})
 	_, tt := newTester(t, f)
 	click(t, tt, "Servers")
 	// The header's select also says dev-box; the list's button has the
 	// Active badge.
 	click(t, tt, "Active")
-	// The password field is empty, and its placeholder says one is saved.
-	pw, ok := tt.AccessByRole(ui.RoleTextField, "Password")
-	if !ok || pw.Value != "" || pw.Placeholder != "Saved. Type to replace it." {
-		t.Fatalf("password field %+v", pw)
+	for _, name := range []string{"Password", "Proxy password"} {
+		field, ok := tt.AccessByRole(ui.RoleTextField, name)
+		if !ok || field.Value != "" || field.Placeholder != "Saved. Type to replace it." {
+			t.Fatalf("%s field %+v", name, field)
+		}
 	}
-	tt.ClickAt(ui.Point{X: pw.Bounds.X + pw.Bounds.W/2, Y: pw.Bounds.Y + pw.Bounds.H/2})
-	tt.Type("new-secret")
+	replaceText(t, tt, "Password", "new-secret")
 	click(t, tt, "Save")
 	in := f.saved[len(f.saved)-1]
-	if !in.Password.Set || in.Password.Value != "new-secret" || in.Passphrase.Set {
-		t.Errorf("secrets %+v %+v", in.Password, in.Passphrase)
+	if !in.Password.Set || in.Password.Value != "new-secret" || in.Passphrase.Set || in.ProxyPassword.Set ||
+		in.Profile.Proxy.Port != 1080 {
+		t.Errorf("saved %+v", in)
 	}
 }
 
@@ -209,6 +215,9 @@ func TestServersTestConnectionPanel(t *testing.T) {
 	f.test = sshconn.CheckResult{Dir: "/home/bob/clipboard", Step: sshconn.StepRemoteDir, Err: errors.New("permission denied")}
 	click(t, tt, "Test connection")
 	hasText(t, tt, "Failed while checking the remote folder: permission denied")
+	f.test = sshconn.CheckResult{Step: sshconn.StepProxy, Err: errors.New("SOCKS5 proxy 127.0.0.1:1080: sign-in refused")}
+	click(t, tt, "Test connection")
+	hasText(t, tt, "Failed while connecting through the proxy: SOCKS5 proxy 127.0.0.1:1080: sign-in refused")
 }
 
 func TestServersDuplicateDeleteActivate(t *testing.T) {
@@ -243,22 +252,6 @@ func TestServersTrustDialog(t *testing.T) {
 	if tt.HasText("Verify dev-box") {
 		t.Error("the dialog stayed open")
 	}
-}
-
-// Spec "Changed host key": old and new fingerprints, and Replace.
-func TestServersReplaceDialog(t *testing.T) {
-	f := newFake()
-	key := sshtestKey(t)
-	f.edit(func(s *core.State) {
-		s.HostKey = &core.HostKeyPrompt{ProfileID: 1, ProfileName: "dev-box",
-			Err: &sshconn.HostKeyError{Host: "10.0.0.5", Port: 22, Key: key,
-				Known: &store.KnownHost{Fingerprint: "SHA256:oldoldold"}}}
-	})
-	_, tt := newTester(t, f)
-	hasText(t, tt, "The host key of dev-box changed")
-	hasTextContaining(t, tt, "Trusted: SHA256:oldoldold")
-	click(t, tt, "Cancel")
-	f.called(t, "DismissHostKey()")
 }
 
 // Spec "Primary action color": "Add server" is filled with the terracotta
@@ -337,37 +330,6 @@ func TestServersProxy(t *testing.T) {
 	if in.Profile.Proxy.Enabled() || in.Profile.Proxy.Host != "127.0.0.1" || in.Profile.Proxy.Port != 1081 {
 		t.Errorf("proxy off: %+v", in.Profile.Proxy)
 	}
-}
-
-// A saved proxy password is never shown either.
-func TestServersProxyPasswordNeverPrefills(t *testing.T) {
-	f := newFake()
-	f.edit(func(s *core.State) {
-		s.Profiles[0].Proxy = store.Proxy{Type: store.ProxySOCKS5, Host: "127.0.0.1", Port: 1080, Username: "bob"}
-		s.Saved[1] = core.SavedSecrets{Password: true, ProxyPassword: true}
-	})
-	_, tt := newTester(t, f)
-	click(t, tt, "Servers")
-	click(t, tt, "Active")
-	pw, ok := tt.AccessByRole(ui.RoleTextField, "Proxy password")
-	if !ok || pw.Value != "" || pw.Placeholder != "Saved. Type to replace it." {
-		t.Fatalf("proxy password field %+v", pw)
-	}
-	click(t, tt, "Save")
-	if in := f.saved[len(f.saved)-1]; in.ProxyPassword.Set || in.Profile.Proxy.Port != 1080 {
-		t.Errorf("saved %+v", in)
-	}
-}
-
-func TestServersProxyTestFailure(t *testing.T) {
-	f := newFake()
-	f.test = sshconn.CheckResult{Step: sshconn.StepProxy,
-		Err: errors.New("SOCKS5 proxy 127.0.0.1:1080: sign-in refused: username/password authentication failed")}
-	_, tt := newTester(t, f)
-	click(t, tt, "Servers")
-	click(t, tt, "prod-box")
-	click(t, tt, "Test connection")
-	hasText(t, tt, "Failed while connecting through the proxy: SOCKS5 proxy 127.0.0.1:1080: sign-in refused: username/password authentication failed")
 }
 
 // Spec "Credential store unavailable", for the proxy password.

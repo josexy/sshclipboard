@@ -206,6 +206,7 @@ func TestLocalePrompts(t *testing.T) {
 	hasText(t, tt, "替换")
 	switchLocale(t, f, tt, "en")
 	hasText(t, tt, "The host key of dev-box changed")
+	hasTextContaining(t, tt, "Trusted: SHA256:oldoldold")
 	click(t, tt, "Cancel")
 	if !slices.Equal(f.calls, []string{"DismissHostKey()"}) {
 		t.Fatal("unexpected host key decision")

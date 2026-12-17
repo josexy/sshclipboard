@@ -1,9 +1,7 @@
 package view
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 
@@ -11,8 +9,6 @@ import (
 
 	"github.com/josexy/sshclipboard/internal/store"
 )
-
-var ctx = context.Background()
 
 func TestSettingsPanelsFollowWindowWidth(t *testing.T) {
 	f := newFake()
@@ -42,9 +38,7 @@ func TestSettingsPanelsFollowWindowWidth(t *testing.T) {
 	}
 }
 
-func sprintf(format string, args ...any) string { return fmt.Sprintf(format, args...) }
-
-// Task 11.6: each control persists through the store.
+// Each control persists through the store.
 func TestSettingsPersist(t *testing.T) {
 	e := newReal(t, 1000)
 	tt := e.tt

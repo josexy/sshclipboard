@@ -159,8 +159,6 @@ func copyText(s string) func(*fakeSource) {
 	return func(f *fakeSource) { f.formats, f.text = []string{FormatText}, s }
 }
 
-// 8.2
-
 func TestDefaults(t *testing.T) {
 	c := New(Options{Watcher: newWatcher()})
 	if c.opts.Debounce != 300*time.Millisecond || c.opts.DedupeWindow != 5*time.Second {
@@ -305,8 +303,6 @@ func TestOwnWritesIgnored(t *testing.T) {
 	h.item(t)
 }
 
-// 8.3
-
 // Spec "Image staged".
 func TestImageStaged(t *testing.T) {
 	h := newHarness(t, 10*time.Millisecond)
@@ -419,8 +415,6 @@ func TestDuplicates(t *testing.T) {
 	h.w.change(false)
 	h.item(t)
 }
-
-// 8.4
 
 // Spec "Manual mode ignores changes".
 func TestManualMode(t *testing.T) {

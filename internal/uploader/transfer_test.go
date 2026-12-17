@@ -15,14 +15,14 @@ import (
 	"github.com/josexy/sshclipboard/internal/store"
 )
 
-// 7.1 Remote paths and directories.
-
-// Spec "Home-relative directory": history gets the absolute path.
+// Specs "Home-relative directory" and "Dated folder created": missing
+// folders are created, and history gets the absolute path.
 func TestHomeRelativeDirectory(t *testing.T) {
 	e := newEnv(t, Options{}, nil)
 	src := localFile(t, "shot.png", []byte("png"))
 	for i, c := range []struct{ dir, want string }{
 		{"~/clipboard", "/home/alice/clipboard/shot.png"},
+		{"~/clipboard/2026-11", "/home/alice/clipboard/2026-11/shot.png"},
 		{"inbox", "/home/alice/inbox/shot.png"},
 		{"/srv/in", "/srv/in/shot.png"},
 	} {
@@ -35,16 +35,6 @@ func TestHomeRelativeDirectory(t *testing.T) {
 		if got := e.remote(t, c.want); string(got) != "png" {
 			t.Errorf("%s: content %q", c.dir, got)
 		}
-	}
-}
-
-// Spec "Dated folder created".
-func TestCreateMissingDirectories(t *testing.T) {
-	e := newEnv(t, Options{}, nil)
-	j := e.job(1, localFile(t, "a.txt", []byte("a")), "~/clipboard/2026-11", "a.txt")
-	e.u.Enqueue(j)
-	if ev := e.rec.final(t, 1); ev.Kind != Done || ev.RemotePath != "/home/alice/clipboard/2026-11/a.txt" {
-		t.Errorf("%+v", ev)
 	}
 }
 
@@ -69,8 +59,6 @@ func TestSourceFileNotFound(t *testing.T) {
 		t.Errorf("%+v", ev)
 	}
 }
-
-// 7.2 Atomic writes, progress, and mode.
 
 // Spec "Connection lost mid-transfer": no file has the final name, and
 // the next attempt starts again.
@@ -179,8 +167,6 @@ func TestProgressEventsHaveSpeed(t *testing.T) {
 		t.Error("no progress event had a speed")
 	}
 }
-
-// 7.3 Conflict policies.
 
 // Spec "Rename on conflict".
 func TestConflictRename(t *testing.T) {

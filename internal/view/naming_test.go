@@ -60,12 +60,6 @@ func TestNamingLivePreview(t *testing.T) {
 		t.Errorf("saved %+v", n)
 	}
 	hasText(t, tt, "Saved")
-}
-
-func TestNamingTokenHelp(t *testing.T) {
-	f := newFake()
-	_, tt := newTester(t, f)
-	click(t, tt, "Naming")
 	click(t, tt, "Tokens")
 	hasTextContaining(t, tt, "{date:FORMAT}")
 }

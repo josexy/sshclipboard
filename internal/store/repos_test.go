@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo"
 
 	"github.com/josexy/sshclipboard/internal/store"
 	"github.com/josexy/sshclipboard/internal/store/storetest"
@@ -21,6 +25,38 @@ func must[T any](t *testing.T) func(T, error) T {
 			t.Fatal(err)
 		}
 		return v
+	}
+}
+
+func TestOpen(t *testing.T) {
+	st := storetest.Open(t)
+	if filepath.Base(st.Path()) != store.FileName {
+		t.Errorf("path %q", st.Path())
+	}
+	if _, err := os.Stat(st.Path()); err != nil {
+		t.Fatal(err)
+	}
+	if mode, err := st.Pragma(ctx, "journal_mode"); err != nil || mode != "wal" {
+		t.Errorf("journal_mode %q, %v", mode, err)
+	}
+	if fk, err := st.Pragma(ctx, "foreign_keys"); err != nil || fk != "1" {
+		t.Errorf("foreign_keys %q, %v", fk, err)
+	}
+}
+
+// OpenUserData opens the database in the app's user data folder, which
+// OpenDir creates when missing.
+func TestOpenUserData(t *testing.T) {
+	storetest.RequireSQLite(t)
+	dir := filepath.Join(t.TempDir(), "userData", "SSHClipboard")
+	mygo.App.SetPath(mygo.PathUserData, dir)
+	st, err := store.OpenUserData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if st.Path() != filepath.Join(dir, store.FileName) {
+		t.Errorf("path %q, want it in %q", st.Path(), dir)
 	}
 }
 
@@ -166,6 +202,9 @@ func TestDeleteActiveProfile(t *testing.T) {
 	other := newProfile("other")
 	other.Host = "10.0.0.9"
 	other = must[store.Profile](t)(st.Profiles.Create(ctx, other))
+	twin := newProfile("twin") // the same host and port as other
+	twin.Host = "10.0.0.9"
+	must[store.Profile](t)(st.Profiles.Create(ctx, twin))
 	if err := st.Settings.Set(ctx, store.KeyActiveProfile, dev.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -202,20 +241,12 @@ func TestDeleteActiveProfile(t *testing.T) {
 	if h.ProfileID != 0 || h.ProfileName != "dev-box" {
 		t.Errorf("history after delete: profile %d %q", h.ProfileID, h.ProfileName)
 	}
-	_ = other
-}
 
-func TestDeleteKeepsSharedHostKey(t *testing.T) {
-	st := storetest.Open(t)
-	a := must[store.Profile](t)(st.Profiles.Create(ctx, newProfile("a")))
-	must[store.Profile](t)(st.Profiles.Create(ctx, newProfile("b"))) // same host and port
-	if err := st.KnownHosts.Put(ctx, store.KnownHost{Host: "10.0.0.5", Port: 22, KeyType: "t", KeyBase64: "k", Fingerprint: "f"}); err != nil {
+	// A host key that another profile still uses stays trusted.
+	if err := st.Profiles.Delete(ctx, other.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Profiles.Delete(ctx, a.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, _ := st.KnownHosts.Get(ctx, "10.0.0.5", 22); !ok {
+	if _, ok, _ := st.KnownHosts.Get(ctx, "10.0.0.9", 22); !ok {
 		t.Error("a host key another profile uses was removed")
 	}
 }

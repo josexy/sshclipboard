@@ -53,7 +53,7 @@ func TestLanguageUpdater(t *testing.T) {
 	}
 }
 
-// Task 12.2: four state icons composed from resources/icon.png.
+// Four state icons composed from resources/icon.png.
 func TestTrayIcons(t *testing.T) {
 	icons, err := trayIcons(appIcon)
 	if err != nil {

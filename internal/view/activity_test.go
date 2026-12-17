@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/josexy/sshclipboard/internal/core"
 	"github.com/josexy/sshclipboard/internal/store"
 	"github.com/josexy/sshclipboard/locales"
@@ -596,9 +597,8 @@ func TestActivityClearHistory(t *testing.T) {
 func TestActivityViewedClearsError(t *testing.T) {
 	f := newFake()
 	f.edit(func(s *core.State) { s.ErrorBadge = true })
-	_, tt := newTester(t, f)
+	newTester(t, f)
 	f.called(t, "ActivityViewed()")
-	_ = tt
 }
 
 const previewText = "first line\nsecond line"

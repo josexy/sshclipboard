@@ -76,6 +76,10 @@ is published as a prerelease.
   `TestPaletteContrast` checks their WCAG contrast.
 - **Every user-visible string goes in `locales/en.json`.** After editing it,
   regenerate `catalog_gen.go` instead of editing that file by hand.
+- **Tests go in the existing test file for the code under test.** The
+  shared fakes are in `internal/core/env_test.go` and
+  `internal/view/fake_test.go`. Don't start a new file per feature, and
+  don't repeat a case that an example in `docs` already checks.
 - **Schema changes go in a new migration.** Migration files are named
   `internal/store/migrations/NNNN_name.sql`, numbered without gaps, and must
   not contain `BEGIN` or `COMMIT`. Update `schema_test.go` with every schema

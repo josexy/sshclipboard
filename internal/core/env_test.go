@@ -6,9 +6,13 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo"
 
 	"github.com/josexy/sshclipboard/internal/capture"
 	"github.com/josexy/sshclipboard/internal/clipwatch"
@@ -115,6 +119,35 @@ func (n *notices) all() []Notice {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return append([]Notice(nil), n.ns...)
+}
+
+// memSecrets is an in-memory credential store.
+type memSecrets map[string][]byte
+
+func (m memSecrets) Set(k string, v []byte) error { m[k] = append([]byte(nil), v...); return nil }
+func (m memSecrets) Get(k string) ([]byte, error) {
+	if v, ok := m[k]; ok {
+		return v, nil
+	}
+	return nil, mygo.ErrSecretNotFound
+}
+func (m memSecrets) Delete(k string) error { delete(m, k); return nil }
+
+// gate holds uploads of files whose name contains "slow" until released.
+type gate struct{ release chan struct{} }
+
+func newGate() *gate { return &gate{release: make(chan struct{})} }
+
+func (g *gate) open(p string) (io.ReadCloser, int64, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, 0, err
+	}
+	fi, _ := f.Stat()
+	if strings.Contains(p, "slow") {
+		<-g.release
+	}
+	return f, fi.Size(), nil
 }
 
 var at153045 = time.Date(2026, 11, 12, 15, 30, 45, 0, time.Local)

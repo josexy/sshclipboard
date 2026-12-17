@@ -10,8 +10,8 @@ import (
 	"github.com/josexy/sshclipboard/internal/store"
 )
 
-// Task 13.4: every relative link of the README points at a file, and every
-// documented default is the shipped one.
+// Every relative link of the README points at a file, and every documented
+// default is the shipped one.
 func TestReadme(t *testing.T) {
 	b, err := os.ReadFile("README.md")
 	if err != nil {

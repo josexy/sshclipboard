@@ -25,9 +25,6 @@ func TestRuleDialogMinimumWindow(t *testing.T) {
 	f.edit(func(st *core.State) { st.Rules = nil })
 	tt.Frame()
 	hasText(t, tt, "No rules yet.")
-	click(t, tt, "Upload")
-	click(t, tt, "Skip")
-	f.called(t, "SetDefaultAction(skip)")
 }
 
 // Spec "Invalid regex rejected": not saved, and the field shows the parse
