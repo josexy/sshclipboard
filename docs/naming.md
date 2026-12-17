@@ -10,9 +10,9 @@ one template per kind of content, set on the **Naming** page:
 | Text   | `clip_{datetime}.{ext}`       | `clip_20261112-153045.txt`       |
 
 An upload rule can override the template for the entries it matches (see
-[rules.md](rules.md)). The Naming page shows a live preview of each template
-for a sample entry: `image.png` for images, `example.txt` for files, and
-`text.txt` for text, using the active server's name and host.
+[rules.md](rules.md)). The Naming page previews each template with a sample
+entry (`image.png`, `example.txt`, or `text.txt`) and the active server's
+name and host.
 
 ## Tokens
 
@@ -74,8 +74,8 @@ template is rendered and before the name is made safe:
 
 ## Examples
 
-Times are local. Every row below is checked by `TestDocsNamingExamples` in
-`internal/naming/naming_test.go`.
+Times are local. `TestDocsNamingExamples` in
+`internal/naming/naming_test.go` checks every example on this page.
 
 | Template | Entry | Captured | Options | Result |
 |----------|-------|----------|---------|--------|
@@ -116,13 +116,14 @@ Every name is made safe for Linux filesystems and shells:
 
 ## Directories
 
-A server's default remote directory and a rule's directory override are
-templates too. They accept `{date}`, `{time}`, `{datetime}`,
-`{date:FORMAT}`, `{unix}`, `{kind}`, `{profile}`, and `{host}`. `/` separates
-folders, and each folder name is made safe like a filename. A directory
-that starts with `~/` is in your home directory on the server, one that
-starts with `/` is absolute, and any other is relative to your home
-directory. A template that produces a `..` folder is rejected.
+A server's remote folder and a rule's folder are templates too. They accept
+`{date}`, `{time}`, `{datetime}`, `{date:FORMAT}`, `{unix}`, `{kind}`,
+`{profile}`, and `{host}`. `/` separates folders, and each folder name is
+made safe like a filename. A folder that starts with `~/` is in your home
+directory on the server, and one that starts with `/` is absolute. Any
+other server folder is relative to your home directory, and any other rule
+folder is inside the server's folder. A template that produces a `..`
+folder is rejected.
 
 | Directory template | Captured | Result |
 |--------------------|----------|--------|

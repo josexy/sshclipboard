@@ -21,15 +21,15 @@ go tool mygo build -platform windows/amd64,windows/arm64   # writes build/
 Run the tests, vet, and gofmt before calling a change done. If the SQLite
 native library can't be loaded (for example, when offline), store-backed tests
 skip instead of failing, unless `CI` is set. Run with `-v` if a run looks too
-quick. CI (`.github/workflows/ci.yml`) runs the checks above, except the
-build, on Linux and Windows x64, plus `go test -race` on Linux.
+quick. CI (`.github/workflows/ci.yml`) runs gofmt, vet, and the catalog checks
+on Linux, and the tests on Linux and Windows x64, plus `go test -race` on
+Linux.
 
 To release, bump `version` in `mygo.json`, commit, and push the tag
-`v<version>`. `.github/workflows/release.yml` fails if the tag and
-`mygo.json` disagree. Otherwise it runs CI, builds the installer and a
-portable zip for each Windows architecture, and publishes them with
-`SHA256SUMS` as the tag's GitHub release. A version such as `0.2.0-beta.1`
-is published as a prerelease.
+`v<version>`. `.github/workflows/release.yml` checks that the two agree, runs
+CI, and publishes an installer and a portable zip for each Windows
+architecture, with `SHA256SUMS`, as the tag's GitHub release. A version such
+as `0.2.0-beta.1` is published as a prerelease.
 
 ## Layout
 
@@ -51,6 +51,8 @@ is published as a prerelease.
   SVGs in `internal/view/icons`, copied unchanged from Lucide and declared
   in `icons.go`.
 - `locales`: the `en.json` catalog and the generated `catalog_gen.go`.
+- `openspec`: the requirement specs (`specs/`) and change proposals
+  (`changes/`). Test comments cite spec scenarios as `Spec "…"`.
 
 ## Rules
 

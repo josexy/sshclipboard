@@ -1,16 +1,15 @@
 # Manual test checklist
 
-Run this on a **Windows 11** machine against a **Linux** server reachable over
-SSH, with a build from `go tool mygo build -platform windows/amd64` (or
-`windows/arm64` on an Arm PC). Use a separate test account with a fresh
-database. The checklist uses the English control names.
+These checks cover what the automated tests can't: the Windows clipboard,
+the tray, notifications, the global hotkey, starting at login, and a real
+OpenSSH server.
 
-The automated tests cover the logic behind every item (`go test ./...`); these
-steps check what only a real desktop can: the Windows clipboard, the tray,
-notifications, the global hotkey, login items, and a real OpenSSH server.
-
-Record each result as **pass**, **fail** (with what happened), or **n/a**, with
-the date and the build's version.
+Run them on **Windows 11** against a **Linux** SSH server, with a build from
+`go tool mygo build -platform windows/amd64` (or `windows/arm64` on an Arm
+PC). Use a separate Windows account with a fresh database, a test server,
+and clipboard data that isn't sensitive. The steps use the English control
+names. Record each result as **pass**, **fail** (with what happened), or
+**n/a**.
 
 | Build | Windows version | Server | Tester | Date |
 |-------|-----------------|--------|--------|------|
@@ -21,9 +20,8 @@ the date and the build's version.
 1. Start the app with no saved servers. **Activity** offers **Add server**.
    The upload button is disabled until a server is active.
 2. Choose **Add server** and enter `dev-box`, the server's host and user, and
-   a password. Leave the port at 22 and the folder at `~/clipboard`. Scroll
-   to the bottom and choose **Save** in the fixed action bar.
-   `dev-box` becomes the active server in the header.
+   a password. Leave the port at 22 and the folder at `~/clipboard`, and
+   choose **Save**. `dev-box` becomes the active server in the header.
 3. **Test connection**: the first connection asks to verify the host key (see
    item 8), then reports `Connected. Uploads go to /home/<user>/clipboard`.
 
@@ -52,24 +50,23 @@ the date and the build's version.
 | 19 | Open a SOCKS5 tunnel with `ssh -D 1080 jump-host`. Set `dev-box`'s proxy to **SOCKS5**, `127.0.0.1`, port `1080`, and its host to a name that only resolves behind the jump host. **Test connection**, then copy a screenshot. Stop the tunnel and copy again. | The test succeeds and the screenshot uploads through the tunnel. With the tunnel stopped, the test fails "while connecting through the proxy", and the upload fails with the proxy's error after the retries. | |
 | 20 | Copy a 4K screenshot and a text of about 5 MB, and copy a PNG file in File Explorer. In Activity, select the screenshot and press **Space**; press **Up** and **Down** to browse onto the text and the file. In the text, select a line with the mouse and press **Ctrl+C**, then **Tab** into the text, **Ctrl+A**, **Ctrl+C**. Close with **Space**, open again, and close with **Esc**. Repeat at 150% display scale, in light and dark. | The dialog opens at once and the screenshot appears whole, scaled to fit, with "3840 × 2160" and its size. The text shows its beginning with "Showing the first 1 MB of 5 MB"; the file shows "Files have no preview". Each copy puts the text on the clipboard, and no new entry appears in Activity. Space and Esc close it with the table focused on the same row. At 150% and in both themes the image is sharp and nothing is clipped. | |
 | 21 | During a large upload, edit a server name. Pause and resume monitoring from the tray, then return to Activity. | Progress updates leave the field focused and its draft intact. The header follows the tray. Activity shows the current upload progress or its final status. | |
-| 21a | In Activity use **Ctrl+F** to find an uploaded file. Click its copy icon and paste into a text editor. Select the row, press **Ctrl+C**, and paste again. Double-click an image or text entry and close the preview. | Both copies show a confirmation and paste the full remote path without creating a new entry. The preview returns to the same row. | |
-| 22 | On a new server's host key prompt, press **Esc**. Try the connection again. | The prompt closes, the upload keeps waiting, and the next connection still asks for approval. | |
+| 22 | In Activity use **Ctrl+F** to find an uploaded file. Click its copy icon and paste into a text editor. Select the row, press **Ctrl+C**, and paste again. Double-click an image or text entry and close the preview. | Both copies show a confirmation and paste the full remote path without creating a new entry. The preview returns to the same row. | |
+| 23 | On a new server's host key prompt, press **Esc**. Try the connection again. | The prompt closes, the upload keeps waiting, and the next connection still asks for approval. | |
 
 ## Display language
 
-Use a test server and non-sensitive clipboard data. Run the checks in both
-directions between **English** and **简体中文**. Use **Settings → General →
-Language** or **设置 → 常规 → 语言**. Record each result with the build above.
+Switch in both directions between **English** and **简体中文**, with
+**Settings → General → Language** (**设置 → 常规 → 语言**).
 
 | # | Steps | Expected | Result |
 |---|-------|----------|--------|
-| 23 | Launch a fresh test account with Simplified Chinese preferred, then one with English preferred. Also check a preference list with only an unsupported language. | System (跟随系统) is selected. The window, tray and first two rule names match the first supported language. With no match, the app uses English. | |
-| 24 | With monitoring on, use Tab and the arrow keys to choose a different language and press Enter. Hover over the tray icon and open its menu. Switch back. | The open page, sidebar, tooltip and menu change immediately. The selector retains focus, the active server stays checked and monitoring keeps running. | |
-| 25 | Choose a fixed language, quit and relaunch, then start hidden at login. Open the window from the tray. Return to System and change the Windows display preference. | Even before opening the window, the tray uses the saved choice. The window matches. System follows the new preference when Windows reports it, including after signing in again. | |
-| 26 | Set notifications to All and start a large test upload. Switch languages during transfer. Click the completion notification. Repeat with an unreachable test server. | The upload finishes once. The notification uses the new language, with the same name and path as Activity. Copied text follows the original template. Both notifications open Activity. A failure keeps the original server detail. | |
-| 27 | Edit a server's authentication and conflict policy, change language and return to the editor. Browse all pages and open a preview at 860 × 560 with 150% Windows scaling in both themes. | Draft choices, rules and history names stay intact. Chinese glyphs, labels and focus rings are readable. Controls remain usable with the keyboard and no required text is clipped. | |
+| 24 | Launch a fresh test account with Simplified Chinese preferred, then one with English preferred. Also check a preference list with only an unsupported language. | System (跟随系统) is selected. The window, tray and first two rule names match the first supported language. With no match, the app uses English. | |
+| 25 | With monitoring on, use Tab and the arrow keys to choose a different language and press Enter. Hover over the tray icon and open its menu. Switch back. | The open page, sidebar, tooltip and menu change immediately. The selector retains focus, the active server stays checked and monitoring keeps running. | |
+| 26 | Choose a fixed language, quit and relaunch, then start hidden at login. Open the window from the tray. Return to System and change the Windows display preference. | Even before opening the window, the tray uses the saved choice. The window matches. System follows the new preference when Windows reports it, including after signing in again. | |
+| 27 | Set notifications to All and start a large test upload. Switch languages during transfer. Click the completion notification. Repeat with an unreachable test server. | The upload finishes once. The notification uses the new language, with the same name and path as Activity. Copied text follows the original template. Both notifications open Activity. A failure keeps the original server detail. | |
+| 28 | Edit a server's authentication and conflict policy, change language and return to the editor. Browse all pages and open a preview at 860 × 560 with 150% Windows scaling in both themes. | Draft choices, rules and history names stay intact. Chinese glyphs, labels and focus rings are readable. Controls remain usable with the keyboard and no required text is clipped. | |
 
 ## Notes
 
-Record failures, timings (for item 1, the delay before the entry appears), and
-anything unexpected here.
+Record failures, timings (for item 1, the delay before the entry appears),
+and anything unexpected.

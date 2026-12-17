@@ -5,31 +5,24 @@ manage them on the **Rules** page.
 
 ## What a rule is checked against
 
-Rules are checked separately for each **entry**:
-
-- an image item has one entry, the image;
-- a text item has one entry, the text;
-- a files item has one entry per file, so one copy can upload some files
-  and skip others.
-
-Folders in a file list are never uploaded: each one is recorded as
+Rules are checked separately for each **entry**. A copied image or text is
+one entry, and copied files are one entry per file, so one copy can upload
+some files and skip others. Folders are never uploaded: each is recorded as
 skipped with "folders are not supported".
 
 ## Evaluation order
 
-Rules are checked from top to bottom. Disabled rules are ignored. The
-**first** enabled rule whose conditions all match decides what happens to
-the entry, and later rules are not checked. When no rule matches, the
-**default action** applies (upload, unless you change it). An entry that the
-default action skips is recorded with "no matching rule".
+Rules are checked from top to bottom, skipping disabled ones. The **first**
+rule whose conditions all match decides what happens to the entry. When no
+rule matches, the **default action** applies (upload, unless you change
+it), and an entry it skips is recorded with "no matching rule".
 
-Reordering takes effect for the next entry captured. Use drag and drop,
-or the **Move up** and **Move down** buttons.
+Reorder rules by dragging them or with **Move up** and **Move down**. The
+new order applies from the next entry captured.
 
-The **Upload now** button, **Upload clipboard now** in the tray, and the
-global hotkey bypass the rules and use the server's default folder and
-the default naming templates. So does **Upload anyway** on a skipped
-entry in Activity.
+**Upload now**, **Upload clipboard now** in the tray, the global hotkey, and
+**Upload anyway** on a skipped entry in Activity bypass the rules. They use
+the server's default folder and the default naming templates.
 
 ## Conditions
 
@@ -81,10 +74,9 @@ files stay on your computer until you upload them yourself.
 ## Test with current clipboard
 
 **Test with current clipboard** on the Rules page shows, for each entry on
-the clipboard, the rule that would match (or "default action"), the
-action, and the remote path it would be uploaded to. Nothing is uploaded
-or recorded. It runs the same code as real captures, so what it shows is
-what will happen.
+the clipboard, the matching rule (or "default action"), the action, and the
+remote path. Nothing is uploaded or recorded. It runs the same code as real
+captures, so what it shows is what will happen.
 
 ## Examples
 
