@@ -178,3 +178,8 @@ keeps existing names and history intact.
   kept the old file.
 
 For testing a release, see the [manual test checklist](docs/manual-test.md).
+
+## License
+
+SSHClipboard is licensed under the [MIT License](LICENSE).
+The Lucide icons retain their [original licenses](internal/view/icons/LICENSE).
