@@ -400,15 +400,16 @@ func TestDuplicates(t *testing.T) {
 	h.advance(time.Second)
 	h.w.change(false)
 	h.none(t, 60*time.Millisecond)
-	// The duplicate's staged files are not left behind.
-	month, _ := os.ReadDir(filepath.Join(h.staging, "2026-11"))
-	if len(month) != 2 { // first image and its thumbnail
-		t.Errorf("staging has %d files", len(month))
-	}
 	h.advance(10 * time.Second)
 	h.w.change(false)
 	if again := h.item(t); again.CaptureID == first.CaptureID {
 		t.Error("same capture id")
+	}
+	// The duplicate's staged files are not left behind. Captures run one
+	// at a time, so the duplicate is handled once the next item arrives.
+	month, _ := os.ReadDir(filepath.Join(h.staging, "2026-11"))
+	if len(month) != 4 { // each image and its thumbnail
+		t.Errorf("staging has %d files", len(month))
 	}
 	// Different kind, same moment: not a duplicate.
 	h.src.set(copyText("x"))
