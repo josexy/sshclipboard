@@ -203,45 +203,53 @@ func (a *App) rulesPage() {
 	// A progress update publishes another slice, even for unchanged rules.
 	list := ui.NewMemoFunc(func() []store.Rule { return a.state.Get().Rules },
 		func(x, y []store.Rule) bool { return reflect.DeepEqual(x, y) })
-	ui.List(list, func(r store.Rule) int64 { return r.ID }, func(r store.Rule, row ui.ListRow) {
-		ui.Row().Style(s.Gap(10), s.Padding(8, 10), s.Align(s.Center)).Children(func() {
-			// Rows reorder by dragging; the grip shows it.
-			icon(iconGripVertical).Style(s.TextColor(t.TextMuted))
-			on := ui.NewSignal(r.Enabled)
-			ui.Switch(on, "").Label(func() string { return locales.ActionFor(locales.RuleEnabled(), r.Name) }).OnChange(func() {
-				a.ctrl.SetRuleEnabled(r.ID, on.Peek(), func(err error) {
-					if err != nil {
-						on.Set(r.Enabled)
-					}
+	ui.Column().Style(panelStyle).Children(func() {
+		ui.Show(func() bool { return len(list.Get()) == 0 }, func() {
+			ui.Text(locales.RulesEmpty()).Style(s.TextColor(t.TextMuted), s.Padding(20))
+		}, func() {
+			ui.List(list, func(r store.Rule) int64 { return r.ID }, func(r store.Rule, row ui.ListRow) {
+				ui.Row().Style(s.Gap(12), s.Padding(12, 14), s.Align(s.Center), s.MinHeight(64),
+					s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Border)).Children(func() {
+					// Rows reorder by dragging; the grip shows it.
+					icon(iconGripVertical).Style(s.TextColor(t.TextMuted))
+					on := ui.NewSignal(r.Enabled)
+					ui.Switch(on, "").Label(func() string { return locales.ActionFor(locales.RuleEnabled(), r.Name) }).OnChange(func() {
+						a.ctrl.SetRuleEnabled(r.ID, on.Peek(), func(err error) {
+							if err != nil {
+								on.Set(r.Enabled)
+							}
+						})
+					})
+					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+						name := ui.Text(r.Name).Style(s.FontWeight(s.Semibold), s.SingleLine(true)).TooltipTruncated()
+						if !r.Enabled {
+							name.Style(s.TextColor(t.TextMuted))
+						}
+						ui.Text(func() string { return actionLabel(r.Action) + " · " + ruleSummary(r) }).
+							Style(s.TextColor(t.TextMuted), s.FontSize(13), s.SingleLine(true)).TooltipTruncated()
+					})
+					iconButton(iconArrowUp, func() string { return locales.ActionFor(locales.MoveUp(), r.Name) }, locales.MoveUp()).Disabled(func() bool { return row.Index() == 0 }).OnClick(func() {
+						a.ctrl.MoveRule(r.ID, -1, nil)
+					})
+					iconButton(iconArrowDown, func() string { return locales.ActionFor(locales.MoveDown(), r.Name) }, locales.MoveDown()).Disabled(func() bool { return row.Index() == len(list.Get())-1 }).OnClick(func() {
+						a.ctrl.MoveRule(r.ID, 1, nil)
+					})
+					iconButton(iconPencil, func() string { return locales.ActionFor(locales.Edit(), r.Name) }, locales.Edit()).OnClick(func() {
+						editing.Set(newRuleDraft(r))
+					})
+					iconButton(iconTrash, func() string { return locales.ActionFor(locales.Delete(), r.Name) }, locales.Delete()).OnClick(func() {
+						a.ctrl.DeleteRule(r.ID, nil)
+					})
 				})
-			})
-			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-				name := ui.Text(r.Name).Style(s.FontWeight(s.Bold))
-				if !r.Enabled {
-					name.Style(s.TextColor(t.TextMuted))
-				}
-				ui.Text(func() string { return actionLabel(r.Action) + " · " + ruleSummary(r) }).Style(s.TextColor(t.TextMuted), s.FontSize(12))
-			})
-			iconButton(iconArrowUp, func() string { return locales.ActionFor(locales.MoveUp(), r.Name) }, locales.MoveUp()).Disabled(func() bool { return row.Index() == 0 }).OnClick(func() {
-				a.ctrl.MoveRule(r.ID, -1, nil)
-			})
-			iconButton(iconArrowDown, func() string { return locales.ActionFor(locales.MoveDown(), r.Name) }, locales.MoveDown()).Disabled(func() bool { return row.Index() == len(list.Get())-1 }).OnClick(func() {
-				a.ctrl.MoveRule(r.ID, 1, nil)
-			})
-			iconButton(iconPencil, func() string { return locales.ActionFor(locales.Edit(), r.Name) }, locales.Edit()).OnClick(func() {
-				editing.Set(newRuleDraft(r))
-			})
-			iconButton(iconTrash, func() string { return locales.ActionFor(locales.Delete(), r.Name) }, locales.Delete()).OnClick(func() {
-				a.ctrl.DeleteRule(r.ID, nil)
-			})
+			}).RowLabel(func(r store.Rule) string { return r.Name }).Reorder(a.reorderRules).Label(locales.RulesTitle()).
+				Style(s.Height(func() float32 { return float32(len(list.Get())) * 64 }))
 		})
-	}).RowLabel(func(r store.Rule) string { return r.Name }).Reorder(a.reorderRules).Label(locales.RulesTitle()).
-		Style(s.Height(func() float32 { return float32(max(1, len(list.Get()))) * 60 }), s.BorderWidth(1), s.BorderColor(t.Border), s.Radius(panelRadius))
-	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-		action := follow(func() string { return string(a.state.Get().Settings.DefaultAction) })
-		ui.Text(locales.RulesDefault())
-		selectNamed(action, actionLabel, store.ActionUpload, store.ActionSkip).Label(locales.RulesDefault()).Style(s.Width(140)).
-			OnChange(func() { a.ctrl.SetDefaultAction(store.Action(action.Peek()), nil) })
+		ui.Row().Style(s.Gap(12), s.Padding(12, 16), s.Align(s.Center), s.Background(t.Surface), s.Radius(panelRadius)).Children(func() {
+			action := follow(func() string { return string(a.state.Get().Settings.DefaultAction) })
+			ui.Text(locales.RulesDefault())
+			selectNamed(action, actionLabel, store.ActionUpload, store.ActionSkip).Label(locales.RulesDefault()).Style(s.Width(140)).
+				OnChange(func() { a.ctrl.SetDefaultAction(store.Action(action.Peek()), nil) })
+		})
 	})
 	ui.Dynamic(func() {
 		if results := vm.dryRun.Get(); results != nil {
@@ -303,7 +311,10 @@ func (a *App) ruleDialog(editing *ui.Signal[*ruleDraft]) {
 		field := func(label string, control func()) *ui.FieldElement {
 			return leftAlignedField(136, label, control)
 		}
-		ui.ScrollView().Style(s.MaxHeight(600)).Children(func() {
+		size := ui.Current().Size()
+		ui.ScrollView().KeepScrollbars(true).Style(s.MaxHeight(func() float32 {
+			return min(600, size.Get().Height-160)
+		}), s.Padding(4, 12, 4, 4)).Children(func() {
 			ui.Column().Style(s.Gap(12)).Children(func() {
 				field(locales.FieldName(), func() {
 					ui.TextInput(vm.name).AutoFocus().Style(s.MaxWidth(300))
@@ -312,7 +323,7 @@ func (a *App) ruleDialog(editing *ui.Signal[*ruleDraft]) {
 				field(locales.FieldAction(), func() {
 					selectNamed(vm.action, actionLabel, store.ActionUpload, store.ActionSkip).Style(s.MaxWidth(140))
 				})
-				ui.Fieldset(locales.FieldKinds(), func() {
+				leftAlignedGroup(136, locales.FieldKinds(), func() {
 					ui.Row().Style(s.Gap(12)).Children(func() {
 						ui.Checkbox(vm.image, locales.KindImages())
 						ui.Checkbox(vm.file, locales.KindFiles())

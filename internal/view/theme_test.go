@@ -24,6 +24,12 @@ func TestPaletteContrast(t *testing.T) {
 			{"muted on sidebar", th.TextMuted, pal.p.Sidebar},
 			{"text on surface", th.Text, th.Surface},
 			{"muted on surface", th.TextMuted, th.Surface},
+			{"text on panel", th.Text, pal.p.Panel},
+			{"muted on panel", th.TextMuted, pal.p.Panel},
+			{"text on selection", th.Text, pal.p.Selected},
+			{"muted on selection", th.TextMuted, pal.p.Selected},
+			{"uploaded on selection", th.Success, pal.p.Selected},
+			{"failed on selection", th.Danger, pal.p.Selected},
 		} {
 			if r := Contrast(c.fg, c.bg); r < 4.5 {
 				t.Errorf("%s %s: %.2f:1", pal.name, c.what, r)

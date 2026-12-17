@@ -69,27 +69,27 @@ func (a *App) namingForm(kind store.Kind, ed *namingEdit) {
 	draft := func() store.Naming {
 		return store.Naming{Kind: kind, Template: ed.template.Peek(), Lowercase: ed.lower.Peek(), SpacesToUnderscore: ed.underscores.Peek()}
 	}
-	ui.Column().Style(s.Gap(8), s.Padding(14), s.Radius(panelRadius), s.Background(t.Surface)).Role(ui.RoleGroup).Label(title).Children(func() {
+	ui.Column().Style(panelStyle, s.Gap(10), s.Padding(16, 18)).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			icon(kindIcon(kind)).Style(s.TextColor(t.Accent))
-			ui.Text(title).Style(s.FontWeight(s.Bold))
+			Heading(title, 16).Style(s.Width(76))
+			ui.Show(func() bool { return !invalid() }, func() {
+				ui.Text(preview).Style(s.TextColor(t.TextMuted), s.Grow(1), s.SingleLine(true)).TruncateMiddle().TooltipTruncated().Role(ui.RoleStatus)
+			})
+			ui.Show(ed.saved, func() { iconText(iconCheck, locales.Saved(), t.Success) })
 		})
-		ui.Field(locales.FieldTemplate(), func() {
-			ui.TextInput(ed.template).OnChange(changed).Style(s.Width(360)).Label(func() string { return locales.TemplateFor(title()) })
+		leftAlignedGroup(96, locales.FieldTemplate(), func() {
+			ui.TextInput(ed.template).OnChange(changed).Label(func() string { return locales.TemplateFor(title()) })
 		}).Error(func() string {
 			if invalid() {
 				return validated.Get().message
 			}
 			return ErrorText(ed.err.Get())
 		})
-		ui.Show(func() bool { return !invalid() }, func() {
-			ui.Text(preview).Style(s.TextColor(t.TextMuted)).Role(ui.RoleStatus)
-		})
-		ui.Row().Style(s.Gap(16), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(16), s.Align(s.Center), s.Padding(0, 0, 0, 108), s.Wrap(true)).Children(func() {
 			ui.Checkbox(ed.lower, locales.Lowercase()).Label(func() string { return locales.ActionFor(locales.Lowercase(), title()) }).OnChange(changed)
 			ui.Checkbox(ed.underscores, locales.SpacesToUnderscore()).Label(func() string { return locales.ActionFor(locales.SpacesToUnderscore(), title()) }).OnChange(changed)
 			ui.Spacer()
-			ui.Show(ed.saved, func() { iconText(iconCheck, locales.Saved(), t.Success) })
 			button(iconSave, locales.Save()).Label(func() string { return locales.ActionFor(locales.Save(), title()) }).Disabled(invalid).OnClick(func() {
 				n := draft()
 				a.ctrl.SaveNaming(n, func(err error) {

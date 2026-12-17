@@ -104,8 +104,11 @@ func (a *App) settingsPage() {
 		a.ctrl.SetSetting(key, value, func(err error) { message.Set(err) })
 	}
 	Heading(locales.SettingsTitle(), 24)
-	ui.Column().Style(s.Gap(12)).Children(func() {
-		ui.Fieldset(locales.GroupGeneral(), func() {
+	section := func(svg *ui.SVG, title string, fields func()) {
+		formSection(svg, title, fields).Style(panelStyle, s.Padding(16, 20))
+	}
+	ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
+		section(iconSettings, locales.GroupGeneral(), func() {
 			lang, change := setting(a, store.KeyLanguage, func(st store.Settings) string {
 				return string(st.Language)
 			}, func(v string) any { return store.Language(v) })
@@ -113,11 +116,23 @@ func (a *App) settingsPage() {
 				selectNamed(lang, languageLabel, store.LanguageSystem, store.LanguageEnglish, store.LanguageChinese).
 					Style(s.MaxWidth(200)).OnChange(change)
 			}).Error(vm.errorFor(store.KeyLanguage))
+			sources := []store.Appearance{store.AppearanceSystem, store.AppearanceLight, store.AppearanceDark}
+			source, changeAppearance := setting(a, store.KeyAppearance, func(st store.Settings) int {
+				return max(0, slices.Index(sources, st.Appearance))
+			}, func(i int) any { return sources[i] })
+			leftAlignedGroup(192, locales.GroupAppearance(), func() {
+				ui.Segmented(source, locales.AppearanceSystem(), locales.AppearanceLight(), locales.AppearanceDark()).
+					Style(s.AlignSelf(s.Start)).OnChange(changeAppearance)
+			}).Error(vm.errorFor(store.KeyAppearance))
+			policy, notify := setting(a, store.KeyNotifications, func(st store.Settings) string { return string(st.Notifications) }, func(v string) any { return store.NotifyPolicy(v) })
+			field(locales.GroupNotifications(), func() {
+				selectNamed(policy, policyLabel, store.NotifyAll, store.NotifyErrors, store.NotifyOff).Style(s.MaxWidth(200)).OnChange(notify)
+			}).Error(vm.errorFor(store.KeyNotifications))
 			sw(locales.StartAtLogin(), store.KeyStartAtLogin, func(st store.Settings) bool { return st.StartAtLogin })
 			sw(locales.StartHidden(), store.KeyStartHidden, func(st store.Settings) bool { return st.StartHidden })
 			sw(locales.CloseToTray(), store.KeyCloseToTray, func(st store.Settings) bool { return st.CloseToTray })
 		})
-		ui.Fieldset(locales.GroupCapture(), func() {
+		section(iconClipboardList, locales.GroupCapture(), func() {
 			mode, change := setting(a, store.KeyCaptureMode, func(st store.Settings) string { return string(st.CaptureMode) }, func(v string) any { return store.CaptureMode(v) })
 			field(locales.CaptureMode(), func() {
 				selectNamed(mode, modeLabel, store.CaptureAuto, store.CaptureManual).Style(s.MaxWidth(260)).OnChange(change)
@@ -151,23 +166,7 @@ func (a *App) settingsPage() {
 			sw(locales.Confidential(), store.KeyConfidentialProtection, func(st store.Settings) bool { return st.ConfidentialProtection }).
 				Description(locales.ConfidentialHint())
 		})
-		ui.Fieldset(locales.GroupAppearance(), func() {
-			sources := []store.Appearance{store.AppearanceSystem, store.AppearanceLight, store.AppearanceDark}
-			source, change := setting(a, store.KeyAppearance, func(st store.Settings) int {
-				return max(0, slices.Index(sources, st.Appearance))
-			}, func(i int) any { return sources[i] })
-			leftAlignedGroup(192, locales.GroupAppearance(), func() {
-				ui.Segmented(source, locales.AppearanceSystem(), locales.AppearanceLight(), locales.AppearanceDark()).
-					Style(s.AlignSelf(s.Start)).OnChange(change)
-			}).Error(vm.errorFor(store.KeyAppearance))
-		})
-		ui.Fieldset(locales.GroupNotifications(), func() {
-			policy, change := setting(a, store.KeyNotifications, func(st store.Settings) string { return string(st.Notifications) }, func(v string) any { return store.NotifyPolicy(v) })
-			field(locales.GroupNotifications(), func() {
-				selectNamed(policy, policyLabel, store.NotifyAll, store.NotifyErrors, store.NotifyOff).Style(s.MaxWidth(200)).OnChange(change)
-			}).Error(vm.errorFor(store.KeyNotifications))
-		})
-		ui.Fieldset(locales.GroupStorage(), func() {
+		section(iconHardDriveUpload, locales.GroupStorage(), func() {
 			folder := func() string { return a.state.Get().Settings.StagingDir }
 			leftAlignedGroup(192, locales.StagingFolder(), func() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -176,8 +175,8 @@ func (a *App) settingsPage() {
 							return path
 						}
 						return locales.StagingDefault(a.plat.DefaultStaging)
-					}).TruncateMiddle().Style(s.MaxWidth(320))
-					button(iconFolderOpen, locales.Choose()).Style(s.NoShrink(true)).OnClick(func() {
+					}).TruncateMiddle().Style(s.SingleLine(true)).TooltipTruncated()
+					button(iconFolderOpen, locales.Choose()).Label(locales.Choose()).Style(s.NoShrink(true)).OnClick(func() {
 						if a.plat.PickFolder != nil {
 							a.plat.PickFolder(func(p string) {
 								if p != "" {
@@ -207,8 +206,9 @@ func (a *App) settingsPage() {
 			num(locales.RetentionCount(), store.KeyRetentionCount, vm.retCount)
 			num(locales.RetentionDays(), store.KeyRetentionDays, vm.retDays)
 		})
-		ui.Fieldset(locales.GroupAbout(), func() {
-			field(locales.AppName(), func() { ui.Text(locales.Version(a.plat.Version)) })
+		ui.Row().Style(s.Gap(8), s.TextColor(s.Palette.TextMuted), s.Align(s.Center)).Role(ui.RoleGroup).Label(locales.GroupAbout()).Children(func() {
+			ui.Text(locales.AppName()).Style(s.FontWeight(s.Semibold))
+			ui.Text(locales.Version(a.plat.Version))
 		})
 	})
 }

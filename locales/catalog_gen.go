@@ -163,6 +163,42 @@ func (msgs Messages) HeaderMonitoring() string {
 	return Catalog.Format(msgs.locale, "headerMonitoring", nil)
 }
 
+// HeaderMonitoringOn says "Monitoring clipboard · Click to pause"
+// in the language the app shows.
+func HeaderMonitoringOn() string {
+	return i18n.Say(func(l string) string { return In(l).HeaderMonitoringOn() })
+}
+
+// HeaderMonitoringOn says "Monitoring clipboard · Click to pause"
+// in the language of msgs.
+func (msgs Messages) HeaderMonitoringOn() string {
+	return Catalog.Format(msgs.locale, "headerMonitoringOn", nil)
+}
+
+// HeaderMonitoringOff says "Monitoring paused · Click to resume"
+// in the language the app shows.
+func HeaderMonitoringOff() string {
+	return i18n.Say(func(l string) string { return In(l).HeaderMonitoringOff() })
+}
+
+// HeaderMonitoringOff says "Monitoring paused · Click to resume"
+// in the language of msgs.
+func (msgs Messages) HeaderMonitoringOff() string {
+	return Catalog.Format(msgs.locale, "headerMonitoringOff", nil)
+}
+
+// HeaderUploadShort says "Upload now"
+// in the language the app shows.
+func HeaderUploadShort() string {
+	return i18n.Say(func(l string) string { return In(l).HeaderUploadShort() })
+}
+
+// HeaderUploadShort says "Upload now"
+// in the language of msgs.
+func (msgs Messages) HeaderUploadShort() string {
+	return Catalog.Format(msgs.locale, "headerUploadShort", nil)
+}
+
 // HeaderUploadNow says "Upload clipboard now"
 // in the language the app shows.
 func HeaderUploadNow() string {
@@ -173,6 +209,30 @@ func HeaderUploadNow() string {
 // in the language of msgs.
 func (msgs Messages) HeaderUploadNow() string {
 	return Catalog.Format(msgs.locale, "headerUploadNow", nil)
+}
+
+// WithShortcut says "{action} ({hotkey})"
+// in the language the app shows.
+func WithShortcut(action string, hotkey string) string {
+	return i18n.Say(func(l string) string { return In(l).WithShortcut(action, hotkey) })
+}
+
+// WithShortcut says "{action} ({hotkey})"
+// in the language of msgs.
+func (msgs Messages) WithShortcut(action string, hotkey string) string {
+	return Catalog.Format(msgs.locale, "withShortcut", map[string]any{"action": action, "hotkey": hotkey})
+}
+
+// UploadShortcut says "Upload shortcut"
+// in the language the app shows.
+func UploadShortcut() string {
+	return i18n.Say(func(l string) string { return In(l).UploadShortcut() })
+}
+
+// UploadShortcut says "Upload shortcut"
+// in the language of msgs.
+func (msgs Messages) UploadShortcut() string {
+	return Catalog.Format(msgs.locale, "uploadShortcut", nil)
 }
 
 // ConnConnected says "Connected"
@@ -627,6 +687,78 @@ func (msgs Messages) HideSkipped() string {
 	return Catalog.Format(msgs.locale, "hideSkipped", nil)
 }
 
+// ResetFilters says "Reset filters"
+// in the language the app shows.
+func ResetFilters() string {
+	return i18n.Say(func(l string) string { return In(l).ResetFilters() })
+}
+
+// ResetFilters says "Reset filters"
+// in the language of msgs.
+func (msgs Messages) ResetFilters() string {
+	return Catalog.Format(msgs.locale, "resetFilters", nil)
+}
+
+// ActivityHint says "Right-click for more actions · Space to preview"
+// in the language the app shows.
+func ActivityHint() string {
+	return i18n.Say(func(l string) string { return In(l).ActivityHint() })
+}
+
+// ActivityHint says "Right-click for more actions · Space to preview"
+// in the language of msgs.
+func (msgs Messages) ActivityHint() string {
+	return Catalog.Format(msgs.locale, "activityHint", nil)
+}
+
+// ActivitySetup says "Add your first server"
+// in the language the app shows.
+func ActivitySetup() string {
+	return i18n.Say(func(l string) string { return In(l).ActivitySetup() })
+}
+
+// ActivitySetup says "Add your first server"
+// in the language of msgs.
+func (msgs Messages) ActivitySetup() string {
+	return Catalog.Format(msgs.locale, "activitySetup", nil)
+}
+
+// ActivitySetupHint says "Choose where to upload screenshots and files. SSHClipboard can copy the remote path back to your clipboard."
+// in the language the app shows.
+func ActivitySetupHint() string {
+	return i18n.Say(func(l string) string { return In(l).ActivitySetupHint() })
+}
+
+// ActivitySetupHint says "Choose where to upload screenshots and files. SSHClipboard can copy the remote path back to your clipboard."
+// in the language of msgs.
+func (msgs Messages) ActivitySetupHint() string {
+	return Catalog.Format(msgs.locale, "activitySetupHint", nil)
+}
+
+// ActivityChooseServer says "Choose a server above to start uploading."
+// in the language the app shows.
+func ActivityChooseServer() string {
+	return i18n.Say(func(l string) string { return In(l).ActivityChooseServer() })
+}
+
+// ActivityChooseServer says "Choose a server above to start uploading."
+// in the language of msgs.
+func (msgs Messages) ActivityChooseServer() string {
+	return Catalog.Format(msgs.locale, "activityChooseServer", nil)
+}
+
+// ActivityManual says "Copy a screenshot or file, then choose “Upload now”."
+// in the language the app shows.
+func ActivityManual() string {
+	return i18n.Say(func(l string) string { return In(l).ActivityManual() })
+}
+
+// ActivityManual says "Copy a screenshot or file, then choose “Upload now”."
+// in the language of msgs.
+func (msgs Messages) ActivityManual() string {
+	return Catalog.Format(msgs.locale, "activityManual", nil)
+}
+
 // ActivityPreviousPage says "Previous page"
 // in the language the app shows.
 func ActivityPreviousPage() string {
@@ -829,6 +961,18 @@ func ActionCopyPath() string {
 // in the language of msgs.
 func (msgs Messages) ActionCopyPath() string {
 	return Catalog.Format(msgs.locale, "actionCopyPath", nil)
+}
+
+// PathCopied says "Remote path copied"
+// in the language the app shows.
+func PathCopied() string {
+	return i18n.Say(func(l string) string { return In(l).PathCopied() })
+}
+
+// PathCopied says "Remote path copied"
+// in the language of msgs.
+func (msgs Messages) PathCopied() string {
+	return Catalog.Format(msgs.locale, "pathCopied", nil)
 }
 
 // ActionRetry says "Retry"
@@ -1445,6 +1589,42 @@ func ServerActive() string {
 // in the language of msgs.
 func (msgs Messages) ServerActive() string {
 	return Catalog.Format(msgs.locale, "serverActive", nil)
+}
+
+// ServerConnection says "SSH connection"
+// in the language the app shows.
+func ServerConnection() string {
+	return i18n.Say(func(l string) string { return In(l).ServerConnection() })
+}
+
+// ServerConnection says "SSH connection"
+// in the language of msgs.
+func (msgs Messages) ServerConnection() string {
+	return Catalog.Format(msgs.locale, "serverConnection", nil)
+}
+
+// ServerDestination says "Upload destination"
+// in the language the app shows.
+func ServerDestination() string {
+	return i18n.Say(func(l string) string { return In(l).ServerDestination() })
+}
+
+// ServerDestination says "Upload destination"
+// in the language of msgs.
+func (msgs Messages) ServerDestination() string {
+	return Catalog.Format(msgs.locale, "serverDestination", nil)
+}
+
+// ServerClipboard says "Clipboard after upload"
+// in the language the app shows.
+func ServerClipboard() string {
+	return i18n.Say(func(l string) string { return In(l).ServerClipboard() })
+}
+
+// ServerClipboard says "Clipboard after upload"
+// in the language of msgs.
+func (msgs Messages) ServerClipboard() string {
+	return Catalog.Format(msgs.locale, "serverClipboard", nil)
 }
 
 // FieldName says "Name"
@@ -2381,6 +2561,18 @@ func RulesTitle() string {
 // in the language of msgs.
 func (msgs Messages) RulesTitle() string {
 	return Catalog.Format(msgs.locale, "rulesTitle", nil)
+}
+
+// RulesEmpty says "No rules yet. The default action applies to all captures."
+// in the language the app shows.
+func RulesEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).RulesEmpty() })
+}
+
+// RulesEmpty says "No rules yet. The default action applies to all captures."
+// in the language of msgs.
+func (msgs Messages) RulesEmpty() string {
+	return Catalog.Format(msgs.locale, "rulesEmpty", nil)
 }
 
 // DefaultSkipText says "Skip text"

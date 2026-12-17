@@ -134,7 +134,8 @@ func (a *App) AskQuit(n int, confirm func()) {
 // View mounts the window once. Only a page change replaces the page.
 func (a *App) View() {
 	ApplyTheme()
-	sidebar := s.LightDark(LightPalette().Sidebar, DarkPalette().Sidebar)
+	size := ui.Current().Size()
+	compact := func() bool { return size.Get().Width < 1000 }
 	ui.Watch(func() bool {
 		return a.page.Get() == PageActivity && a.state.Get().ErrorBadge
 	}, func(clear, _ bool) {
@@ -144,32 +145,23 @@ func (a *App) View() {
 	})
 
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
-		ui.Column().Style(s.Width(220), s.Background(sidebar), s.Padding(12, 8), s.Gap(12)).Children(func() {
-			ui.Row().Style(s.Padding(0, 8, 0, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Icon(iconClipboardCopy).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent))
-				Heading(locales.AppName(), 20)
-			})
-			ui.Sidebar(a.page, func() {
-				ui.SidebarItem(PageActivity, iconActivity, locales.NavActivity())
-				ui.SidebarItem(PageServers, iconServer, locales.NavServers())
-				ui.SidebarItem(PageRules, iconListFilter, locales.NavRules())
-				ui.SidebarItem(PageNaming, iconFilePen, locales.NavNaming())
-				ui.SidebarItem(PageSettings, iconSettings, locales.NavSettings())
-			}).Style(s.Grow(1), s.Background(sidebar)).Label(locales.AppName())
-		})
-		ui.Column().Style(s.Grow(1)).Children(func() {
-			a.header()
+		a.sidebar(compact)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+			a.header(compact)
 			a.banners()
 			ui.DynamicOn(a.page.Get, func(page string) {
-				body := s.Of(s.Grow(1), s.Padding(20, 24), s.Gap(16))
-				if page == PageActivity {
+				body := s.Of(s.Grow(1), s.MinHeight(0), s.Padding(20, 24), s.Gap(16),
+					s.When(compact, s.Padding(14, 16), s.Gap(12)))
+				switch page {
+				case PageActivity:
 					ui.Column().Key(PageActivity).Style(body).Children(a.activityPage)
 					return
+				case PageServers:
+					ui.Column().Key(PageServers).Style(body).Children(a.serversPage)
+					return
 				}
-				ui.ScrollView().Style(body).Children(func() {
+				ui.ScrollView().KeepScrollbars(true).Style(body).Children(func() {
 					switch page {
-					case PageServers:
-						a.serversPage()
 					case PageRules:
 						a.rulesPage()
 					case PageNaming:
@@ -184,13 +176,48 @@ func (a *App) View() {
 	a.prompts()
 }
 
-func (a *App) header() {
+func (a *App) sidebar(compact func() bool) {
+	t := s.Palette
+	sidebar := s.LightDark(LightPalette().Sidebar, DarkPalette().Sidebar)
+	ui.Column().Style(s.Width(196), s.When(compact, s.Width(168)), s.NoShrink(true),
+		s.Background(sidebar), s.BorderColor(t.Border), s.BorderWidth(0, 1, 0, 0)).Children(func() {
+		ui.Row().Style(s.Height(60), s.Padding(0, 16), s.Gap(10), s.Align(s.Center),
+			s.When(compact, s.Padding(0, 10), s.Gap(6))).Children(func() {
+			ui.Row().Style(s.Padding(6), s.Radius(panelRadius), s.Background(t.Accent)).Children(func() {
+				ui.Icon(iconClipboardCopy).Style(s.Width(18), s.Height(18), s.TextColor(t.AccentText))
+			})
+			Heading(locales.AppName(), 17).Style(s.SingleLine(true), s.When(compact, s.FontSize(15)))
+		})
+		ui.Sidebar(a.page, func() {
+			item := func(page string, svg *ui.SVG, label string) {
+				ui.SidebarItem(page, svg, label).Style(s.Gap(12), s.Padding(10, 12),
+					s.Checked(s.FontWeight(s.Semibold)))
+			}
+			item(PageActivity, iconActivity, locales.NavActivity())
+			item(PageServers, iconServer, locales.NavServers())
+			item(PageRules, iconListFilter, locales.NavRules())
+			item(PageNaming, iconFilePen, locales.NavNaming())
+			item(PageSettings, iconSettings, locales.NavSettings())
+		}).Style(s.Grow(1), s.Padding(12, 10), s.Gap(4), s.Background(sidebar)).Label(locales.AppName())
+		hotkey := func() string { return a.state.Get().Settings.Hotkey }
+		ui.Show(func() bool { return a.state.Get().Active != nil && hotkey() != "" }, func() {
+			ui.Column().Style(s.Margin(0, 16), s.Padding(16, 0), s.Gap(4),
+				s.BorderColor(t.Border), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+				ui.Text(locales.UploadShortcut()).Style(s.FontSize(12), s.TextColor(t.TextMuted))
+				ui.Text(hotkey).Style(s.FontWeight(s.Semibold), s.SingleLine(true)).TooltipTruncated()
+			})
+		})
+	})
+}
+
+func (a *App) header(compact func() bool) {
 	t := s.Palette
 	size := ui.Current().Size()
 	// At minimum width, leave room for the status and upload action in
 	// both languages. Give the extra width back to server names as we grow.
 	serverWidth := func() float32 { return min(200, max(140, size.Get().Width-720)) }
-	ui.Row().Style(s.Padding(10, 24), s.Gap(12), s.When(func() bool { return size.Get().Width < 920 }, s.Gap(6)), s.Align(s.Center), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+	ui.Row().Style(s.MinHeight(60), s.Padding(12, 24), s.Gap(12), s.When(compact, s.Padding(12, 16), s.Gap(8)),
+		s.Align(s.Center), s.Background(panelColor), s.BorderColor(t.Border), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 		names := ui.NewMemoFunc(func() []string {
 			st := a.state.Get()
 			out := make([]string, 0, len(st.Profiles)+1)
@@ -208,7 +235,8 @@ func (a *App) header() {
 			}
 			return locales.HeaderNoServer()
 		})
-		ui.Select(active, names).Label(locales.HeaderServer()).Style(s.Width(serverWidth)).OnChange(func() {
+		ui.Select(active, names).Label(locales.HeaderServer()).Style(s.Width(serverWidth)).
+			Disabled(func() bool { return len(a.state.Get().Profiles) == 0 }).OnChange(func() {
 			for _, p := range a.state.Peek().Profiles {
 				if p.Name == active.Peek() {
 					a.ctrl.SetActiveProfile(p.ID, nil)
@@ -225,9 +253,13 @@ func (a *App) header() {
 		})
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Role(ui.RoleStatus).Label(status).Children(func() {
 			ui.Column().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(func() s.Color {
-				return ConnColor(a.state.Get().Conn)
+				st := a.state.Get()
+				if st.Active == nil {
+					return t.TextMuted
+				}
+				return ConnColor(st.Conn)
 			}))
-			ui.Text(status).Style(s.TextColor(t.TextMuted)).Tooltip(func() string {
+			ui.Text(status).Style(s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(func() string {
 				if err := a.state.Get().ConnErr; err != nil {
 					return locales.ConnErrorDetail(ReasonText(core.FailureReason(err)))
 				}
@@ -235,16 +267,53 @@ func (a *App) header() {
 			})
 		})
 		ui.Spacer()
-		on := follow(func() bool { return a.state.Get().Monitoring() })
-		label := ui.Text(locales.HeaderMonitoring())
-		ui.Switch(on, "").LabelledBy(label).OnChange(func() {
-			a.ctrl.SetMonitoring(on.Peek(), func(err error) {
-				if err != nil {
-					on.Set(a.ctrl.State().Monitoring())
-				}
-			})
+		a.monitoringButton()
+		primaryButton(iconUpload, locales.HeaderUploadShort()).Label(locales.HeaderUploadNow()).
+			Style(s.FontWeight(600), s.Padding(8, 14)).
+			Disabled(func() bool { return a.state.Get().Active == nil }).Tooltip(func() string {
+			st := a.state.Get()
+			if len(st.Profiles) == 0 {
+				return locales.ServersEmpty()
+			}
+			if st.Active == nil {
+				return locales.ActivityChooseServer()
+			}
+			if st.Settings.Hotkey != "" {
+				return locales.WithShortcut(locales.HeaderUploadNow(), st.Settings.Hotkey)
+			}
+			return locales.HeaderUploadNow()
+		}).OnClick(a.ctrl.CaptureNow)
+	})
+}
+
+// Keep native switch semantics and keyboard focus as the icon changes.
+func (a *App) monitoringButton() {
+	t := s.Palette
+	on := follow(func() bool { return a.state.Get().Monitoring() })
+	ui.SwitchBase(on).Label(locales.HeaderMonitoring()).Style(
+		s.Width(36), s.MinHeight(34), s.AlignSelf(s.Stretch), s.Justify(s.Center), s.Radius(6),
+		s.BorderWidth(1), s.BorderColor(t.Border), s.Background(t.Surface), s.TextColor(t.TextMuted),
+		s.Hover(s.Background(t.SurfaceHover)), s.Pressed(s.Background(t.SurfacePressed)),
+		s.When(on, s.TextColor(t.Success), s.BorderColor(t.Success.Alpha(0.35)), s.Background(t.Success.Alpha(0.10)),
+			s.Hover(s.Background(t.Success.Alpha(0.16))), s.Pressed(s.Background(t.Success.Alpha(0.24)))),
+	).Tooltip(func() string {
+		if on.Get() {
+			return locales.HeaderMonitoringOn()
+		}
+		return locales.HeaderMonitoringOff()
+	}).OnChange(func() {
+		a.ctrl.SetMonitoring(on.Peek(), func(err error) {
+			if err != nil {
+				on.Set(a.ctrl.State().Monitoring())
+			}
 		})
-		primaryButton(iconUpload, locales.HeaderUploadNow()).Style(s.FontWeight(600)).OnClick(a.ctrl.CaptureNow)
+	}).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if on.Get() {
+				return iconClipboardCheck
+			}
+			return iconClipboardX
+		}).Style(s.Width(20), s.Height(20))
 	})
 }
 

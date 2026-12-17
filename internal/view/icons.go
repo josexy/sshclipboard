@@ -44,8 +44,10 @@ var (
 	iconCircleDot       = lucide("circle-dot")
 	iconCircleMinus     = lucide("circle-minus")
 	iconCircleX         = lucide("circle-x")
+	iconClipboardCheck  = lucide("clipboard-check")
 	iconClipboardCopy   = lucide("clipboard-copy")
 	iconClipboardList   = lucide("clipboard-list")
+	iconClipboardX      = lucide("clipboard-x")
 	iconClock           = lucide("clock")
 	iconCloudUpload     = lucide("cloud-upload")
 	iconCopy            = lucide("copy")
@@ -104,7 +106,9 @@ func primaryButton(svg *ui.SVG, label string) ui.Element {
 // iconButton is a button showing only an icon: label names it for
 // assistive technology, and tip shows as the pointer rests on it.
 func iconButton[V ui.StringValue](svg *ui.SVG, label V, tip string) ui.Element {
-	return ui.Button("").Label(label).Tooltip(tip).Children(func() { icon(svg) })
+	return ui.Button("").Style(s.Padding(8), s.BorderWidth(0), s.Background(s.Palette.Text.Alpha(0)),
+		s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed))).Label(label).Tooltip(tip).Children(func() { icon(svg) })
 }
 
 // iconText shows an icon before text in one color, as a status message.

@@ -40,13 +40,16 @@ notifications, and stays in effect after a restart.
   each file under a temporary name and renames it once complete, retries
   dropped connections, and never overwrites a file unless you choose to.
 - **Copies the remote path back** to the clipboard, ready to paste.
-- **Keeps a history** you can search, with Retry, Upload anyway, and Copy
-  remote path. Press **Space** on a text or image entry to preview it, and
-  **Up** and **Down** to browse.
+- **Keeps a searchable history**. In Activity, use **Ctrl+F** to search.
+  The last column lets you copy a remote path or retry a failed upload.
+  Right-click a row for all actions, including **Upload anyway** on skipped
+  entries. With a row selected, **Ctrl+C** copies an uploaded path.
+  Double-click a text or image entry or press **Space** to preview it.
+  Use **Up** and **Down** to browse.
 
-It runs in the tray. **Upload clipboard now** (the button, the tray menu, or
-**Ctrl+Alt+U** from any app) uploads whatever is on the clipboard, even content
-a rule would skip.
+To upload the clipboard even when a rule would skip it, click **Upload now**
+in the window, choose **Upload clipboard now** in the tray, or press
+**Ctrl+Alt+U** from any app.
 
 ## Install
 
@@ -67,7 +70,7 @@ The bundles are written to `build/windows-amd64/` and `build/windows-arm64/`.
 
 ## First server setup
 
-1. Open **Servers** and choose **Add server**.
+1. Choose **Add server** on the first Activity screen or in **Servers**.
 2. Enter a **name** (such as `dev-box`), the **host**, and your **username**.
    The port defaults to 22 and the remote folder to `~/clipboard`.
 3. Choose how to sign in:
@@ -136,9 +139,10 @@ keeps existing names and history intact.
 - **What you copy can leave your computer.** In automatic mode, every
   screenshot and copied file that the rules allow is uploaded to the active
   server. Text is skipped by default because it often holds secrets. Use the
-  **Monitoring** switch or the tray's **Pause monitoring** when you work with
-  sensitive material, or switch to **Manual** capture mode in Settings so that
-  only the hotkey uploads.
+  clipboard icon next to **Upload now** to pause or resume monitoring.
+  A green check means monitoring is on. A gray X means it is paused.
+  You can also choose **Pause monitoring** in the tray or switch to **Manual**
+  capture mode in Settings.
 - **Password-manager content is never captured.** Content marked private by
   password managers (KeePass, 1Password, Bitwarden) is ignored. You can turn
   this off in Settings, but there is little reason to.

@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/sshclipboard/internal/core"
 	"github.com/josexy/sshclipboard/internal/store"
+	"github.com/josexy/sshclipboard/locales"
 )
 
 func selectedIndex(a *App) int {
@@ -48,6 +49,66 @@ func TestActivityShowsHistory(t *testing.T) {
 	f.edit(func(s *core.State) { s.Summary.Uploaded = 2 })
 	tt.Frame()
 	hasText(t, tt, "2 files uploaded")
+}
+
+func TestActivityDatesStayOnOneLine(t *testing.T) {
+	f := newFake()
+	f.state.History[1].CapturedAt = now.AddDate(0, 0, -1)
+	f.state.History[2].CapturedAt = now.AddDate(0, 0, -2)
+	_, tt := newTester(t, f)
+	defer tt.SetLocale("")
+	tt.SetScale(1.25)
+	tt.SetPreferences(ui.Preferences{TextScale: 1.15})
+	for _, width := range []float32{1700, 860} {
+		tt.Resize(width, 900)
+		for _, lang := range []string{"zh-Hans", "en"} {
+			tt.SetLocale(lang)
+			m := locales.In(lang)
+			today, ok := tt.Find(m.TimeToday(now))
+			if !ok {
+				t.Fatalf("%s: missing today's time", lang)
+			}
+			for _, e := range f.state.History[1:] {
+				row, ok := tt.AccessByRole(ui.RoleRow, e.OriginalName)
+				label := m.TimeEarlier(e.CapturedAt)
+				stamp, found := tt.Find(label)
+				if strings.ContainsAny(label, "\r\n") || !ok || !found || !inside(stamp, row.Bounds) || stamp.H != today.H {
+					t.Errorf("%s at width %.0f: timestamp %q at %+v should fit on one line inside row %+v", lang, width, label, stamp, row.Bounds)
+				}
+			}
+		}
+	}
+}
+
+func TestActivityNarrowTimeColumn(t *testing.T) {
+	f := newFake()
+	at := now.AddDate(0, 0, -1)
+	f.state.History[1].CapturedAt = at
+	_, tt := newTester(t, f)
+	defer tt.SetLocale("")
+	tt.SetLocale("zh-Hans")
+	m := locales.In("zh-Hans")
+	head, ok := tt.AccessByRole(ui.RoleColumnHeader, m.ColTime())
+	if !ok {
+		t.Fatal("missing time header")
+	}
+	edge := ui.Point{X: head.Bounds.X + head.Bounds.W - 2, Y: head.Bounds.Y + head.Bounds.H/2}
+	tt.Press(edge, 0)
+	edge.X -= 72
+	tt.MoveTo(edge)
+	tt.Release(edge)
+	label := m.TimeEarlier(at)
+	stamp, ok := tt.Find(label)
+	today, found := tt.Find(m.TimeToday(now))
+	if !ok || !found || stamp.H != today.H {
+		t.Fatalf("narrow timestamp wrapped: %+v, today %+v", stamp, today)
+	}
+	// TooltipTruncated adds a second copy of the full label only if cut.
+	tt.MoveTo(stamp.Center())
+	tt.Advance(time.Second)
+	if strings.Count(strings.Join(tt.Texts(), "\n"), label) != 2 {
+		t.Fatalf("missing full timestamp tooltip for %q", label)
+	}
 }
 
 func TestActivityThumbnailPublishedWithoutNewSnapshot(t *testing.T) {
@@ -406,8 +467,10 @@ func TestActivityRowActions(t *testing.T) {
 	})
 	_, tt := newTester(t, f)
 	click(t, tt, "report.pdf")
-	if tt.HasText("Copy remote path") || tt.HasText("Delete") {
-		t.Fatalf("selected row still shows action buttons: %q", tt.Texts())
+	// The inline shortcut names its row. Selecting it must not bring
+	// back the separate action strip or put Delete beside the shortcut.
+	if !tt.HasExactText("Copy remote path: report.pdf") || tt.HasExactText("Copy remote path") || tt.HasText("Delete") {
+		t.Fatalf("unexpected selected row actions: %q", tt.Texts())
 	}
 	for _, c := range []struct{ row, action, call string }{
 		{"image.png", "Retry", "Retry(3)"},
@@ -432,6 +495,63 @@ func TestActivityRowActions(t *testing.T) {
 		t.Errorf("uploaded row offers %q", menu)
 	}
 	tt.CloseMenu()
+}
+
+func TestActivityShortcuts(t *testing.T) {
+	f := newFake()
+	_, tt, ps := newPreviewTester(t, f)
+	click(t, tt, "Copy remote path: report.pdf")
+	hasText(t, tt, "Remote path copied")
+	click(t, tt, "Retry: image.png")
+	click(t, tt, "Action: text.txt")
+	if !slices.Contains(tt.Menu(), "Upload anyway") {
+		t.Fatalf("missing skipped row menu: %q", tt.Menu())
+	}
+	tt.CloseMenu()
+	if !slices.Equal(f.calls, []string{"CopyRemotePath(1)", "Retry(3)"}) {
+		t.Fatalf("unexpected quick actions %q", f.calls)
+	}
+	f.reset()
+	click(t, tt, "report.pdf")
+	tt.Key(ui.Cmd, ui.KeyC)
+	click(t, tt, "text.txt")
+	tt.Key(ui.Cmd, ui.KeyC)
+	tt.Key(0, ui.KeyEnter)
+	ps.load(t, tt)
+	wantPreview(t, tt, "text.txt")
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(ui.Cmd, ui.KeyF)
+	if !tt.Focused("Search names and paths") || !slices.Equal(f.calls, []string{"CopyRemotePath(1)"}) {
+		t.Fatalf("keyboard shortcuts: %q, search focused %v", f.calls, tt.Focused("Search names and paths"))
+	}
+	tt.Type("截图.png")
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("report")
+	if got := f.lastFilter().Search; got != "report" {
+		t.Fatalf("Ctrl+F did not select the old query: %q", got)
+	}
+}
+
+func TestActivityResetFilters(t *testing.T) {
+	f := newFake()
+	_, tt := newTester(t, f)
+	tt.Resize(860, 560)
+	click(t, tt, "Hide skipped")
+	click(t, tt, "Skipped")
+	if got := f.lastFilter(); got.HideSkipped || !slices.Equal(got.Statuses, []store.Status{store.StatusSkipped}) {
+		t.Fatalf("show skipped filter: %+v", got)
+	}
+	click(t, tt, "Hide skipped")
+	if got := f.lastFilter(); !got.HideSkipped || len(got.Statuses) != 0 {
+		t.Fatalf("hide skipped filter: %+v", got)
+	}
+	click(t, tt, "Files")
+	typeInto(t, tt, "Search names and paths", "report")
+	n := len(f.filters)
+	click(t, tt, "Reset filters")
+	if len(f.filters) != n+1 || !sameHistoryCriteria(f.lastFilter(), store.Filter{}) || !tt.Focused("Search names and paths") {
+		t.Fatalf("reset filters: %+v", f.filters)
+	}
 }
 
 func TestActivityContextMenuInCellPadding(t *testing.T) {

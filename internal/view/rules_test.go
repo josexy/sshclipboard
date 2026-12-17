@@ -3,9 +3,32 @@ package view
 import (
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/josexy/sshclipboard/internal/core"
 	"github.com/josexy/sshclipboard/internal/store"
 )
+
+func TestRuleDialogMinimumWindow(t *testing.T) {
+	f := newFake()
+	_, tt := newTester(t, f)
+	tt.Resize(860, 560)
+	click(t, tt, "Rules")
+	click(t, tt, "Add rule")
+	focusByTab(t, tt, "Folder")
+	for _, label := range []string{"New rule", "Folder", "Save", "Cancel"} {
+		if r, ok := tt.Find(label); !ok || !inside(r, ui.Rect{W: 860, H: 560}) {
+			t.Errorf("%s outside the dialog viewport: %+v", label, r)
+		}
+	}
+	click(t, tt, "Cancel")
+	f.edit(func(st *core.State) { st.Rules = nil })
+	tt.Frame()
+	hasText(t, tt, "No rules yet.")
+	click(t, tt, "Upload")
+	click(t, tt, "Skip")
+	f.called(t, "SetDefaultAction(skip)")
+}
 
 // Spec "Invalid regex rejected": not saved, and the field shows the parse
 // error.

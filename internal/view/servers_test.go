@@ -40,6 +40,75 @@ func TestServersCreateWithDefaults(t *testing.T) {
 		t.Errorf("saved %+v", p)
 	}
 	hasText(t, tt, "Saved")
+	replaceText(t, tt, "Host", "new.example")
+	if tt.HasExactText("Saved") {
+		t.Error("edited server still claims it was saved")
+	}
+}
+
+func TestFirstServerFromActivity(t *testing.T) {
+	f := newFake()
+	initial := f.State()
+	f.edit(func(st *core.State) {
+		st.Profiles, st.Active, st.History = nil, nil, nil
+		st.Settings.ActiveProfile, st.HistoryTotal, st.Summary = 0, 0, store.Summary{}
+	})
+	a, tt := newTester(t, f)
+	tt.Resize(860, 560)
+	if upload, ok := tt.AccessByRole(ui.RoleButton, "Upload clipboard now"); !ok || !upload.Disabled {
+		t.Error("upload should be disabled until a server is active")
+	}
+	click(t, tt, "Add server")
+	if a.Page() != PageServers || !tt.Focused("Name") {
+		t.Fatal("setup did not open the new profile at the name field")
+	}
+	tt.Type("staging")
+	click(t, tt, "Activity")
+	// A capture before setup finishes must not hide the setup action,
+	// replace the draft, or prompt any upload.
+	f.edit(func(st *core.State) {
+		st.History, st.HistoryTotal = initial.History[1:2], 1
+	})
+	tt.Frame()
+	hasText(t, tt, "text.txt")
+	click(t, tt, "Add server")
+	if info, ok := tt.AccessByRole(ui.RoleTextField, "Name"); !ok || info.Value != "staging" {
+		t.Error("lost first server draft")
+	}
+	click(t, tt, "Cancel")
+	hasText(t, tt, "Add your first server")
+	if len(f.calls) > 0 {
+		t.Fatalf("unexpected commands during setup: %q", f.calls)
+	}
+}
+
+func TestServerFormAtMinimumSize(t *testing.T) {
+	f := newFake()
+	_, tt := newTester(t, f)
+	tt.Resize(860, 560)
+	click(t, tt, "Servers")
+	if host, ok := tt.AccessByRole(ui.RoleTextField, "Host"); !ok || host.Value != "10.0.0.5" {
+		t.Fatal("did not open the current server")
+	}
+	replaceText(t, tt, "Port", "70000")
+	click(t, tt, "Active")
+	save, _ := tt.Find("Save")
+	focusByTab(t, tt, "Shell-quote paths")
+	if r, ok := tt.Find("Save"); !ok || r != save || !inside(r, ui.Rect{W: 860, H: 560}) {
+		t.Fatalf("save moved from %+v to %+v", save, r)
+	}
+	click(t, tt, "Save")
+	if !tt.Focused("Port") {
+		t.Fatal("the first error should reveal and focus the port field")
+	}
+	if r, ok := tt.Find("Enter a port from 1 to 65535"); !ok || !inside(r, ui.Rect{W: 860, H: save.Y}) {
+		t.Fatalf("port error not visible: %+v", r)
+	}
+	replaceText(t, tt, "Port", "2222")
+	tt.Key(ui.Cmd, ui.KeyS)
+	if len(f.saved) != 2 || f.saved[1].Profile.Port != 2222 {
+		t.Error("Ctrl+S did not save the corrected profile")
+	}
 }
 
 func TestServerDraftSurvivesProgressAndNavigation(t *testing.T) {

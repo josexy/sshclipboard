@@ -161,6 +161,11 @@ func TestLocaleActivity(t *testing.T) {
 	if _, ok := tt.AccessNamed("下一页"); !ok {
 		t.Error("no translated pagination label")
 	}
+	for _, name := range []string{"重试：image.png", "操作：text.txt", "复制远程路径：report.pdf"} {
+		if _, ok := tt.AccessNamed(name); !ok {
+			t.Errorf("missing localized row action %q", name)
+		}
+	}
 	if err := tt.RightClick("text.txt"); err != nil {
 		t.Fatal(err)
 	}

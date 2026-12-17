@@ -14,6 +14,34 @@ import (
 
 var ctx = context.Background()
 
+func TestSettingsPanelsFollowWindowWidth(t *testing.T) {
+	f := newFake()
+	f.state.Settings.StagingDir = `C:\Users\example\AppData\Roaming\SSHClipboard\staging\a-very-long-directory-name-for-staged-files`
+	_, tt := newTester(t, f)
+	tt.SetScale(1.25)
+	click(t, tt, "Settings")
+	for _, width := range []float32{1100, 1700, 860} {
+		tt.Resize(width, 1000)
+		upload, ok := tt.AccessByRole(ui.RoleButton, "Upload clipboard now")
+		if !ok {
+			t.Fatal("no header button")
+		}
+		for _, label := range []string{"General", "Capture", "Storage"} {
+			panel, ok := tt.AccessByRole(ui.RoleGroup, label)
+			if !ok || panel.Bounds.X+panel.Bounds.W != upload.Bounds.X+upload.Bounds.W {
+				t.Errorf("%s at window width %.0f: panel %+v should align with header %+v", label, width, panel.Bounds, upload.Bounds)
+			}
+		}
+		storage, _ := tt.AccessByRole(ui.RoleGroup, "Storage")
+		for _, label := range []string{"Choose…", "Use default"} {
+			b, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || !inside(b.Bounds, storage.Bounds) {
+				t.Errorf("%s at width %.0f outside storage panel: %+v", label, width, b.Bounds)
+			}
+		}
+	}
+}
+
 func sprintf(format string, args ...any) string { return fmt.Sprintf(format, args...) }
 
 // Task 11.6: each control persists through the store.

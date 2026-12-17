@@ -5,6 +5,8 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"time"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,6 +15,8 @@ import (
 	"github.com/josexy/sshclipboard/internal/store"
 	"github.com/josexy/sshclipboard/locales"
 )
+
+const skippedFilter = 3 // index in the status selector
 
 type activityVM struct {
 	search               *ui.Signal[string]
@@ -41,7 +45,7 @@ func (vm *activityVM) filter() store.Filter {
 		f.Statuses = []store.Status{store.StatusUploaded}
 	case 2:
 		f.Statuses = []store.Status{store.StatusFailed}
-	case 3:
+	case skippedFilter:
 		f.Statuses = []store.Status{store.StatusSkipped}
 	case 4:
 		f.Statuses = []store.Status{store.StatusQueued, store.StatusUploading}
@@ -87,7 +91,8 @@ func (a *App) activityPagination() {
 		f.Offset += delta * core.HistoryPageSize
 		a.requestHistory(f)
 	}
-	ui.Row().Key("pagination").Style(s.Align(s.Center), s.Justify(s.End), s.Gap(8)).Children(func() {
+	ui.Row().Key("pagination").Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(locales.ActivityHint()).Style(s.Grow(1), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 		prev, next := locales.ActivityPreviousPage(), locales.ActivityNextPage()
 		iconButton(iconChevronLeft, prev, prev).Key("previous-page").
 			Disabled(func() bool { return pending.Get() || page() <= 1 }).OnClick(func() { changePage(-1) })
@@ -104,14 +109,10 @@ func (a *App) activityEntryMenu(m *ui.Menu, e store.HistoryEntry, local bool) {
 		m.Item(label).Icon(img).OnClick(run)
 	}
 	if previewable(e) {
-		// The preview follows the table's choice, as Space opens it.
-		add(locales.ActionPreview(), ic.preview, func() {
-			a.activity.selected.Set(e.ID)
-			a.activity.previewOpen.Set(true)
-		})
+		add(locales.ActionPreview(), ic.preview, func() { a.openPreview(e) })
 	}
-	if e.Status == store.StatusUploaded && e.RemotePath != "" {
-		add(locales.ActionCopyPath(), ic.copy, func() { a.ctrl.CopyRemotePath(e.ID, nil) })
+	if canCopyPath(e) {
+		add(locales.ActionCopyPath(), ic.copy, func() { a.copyPath(e.ID) })
 	}
 	if e.Status == store.StatusFailed || e.Status == store.StatusCancelled {
 		add(locales.ActionRetry(), ic.retry, func() { a.ctrl.Retry(e.ID, nil) })
@@ -131,11 +132,68 @@ func (a *App) activityEntryMenu(m *ui.Menu, e store.HistoryEntry, local bool) {
 	add(locales.ActionDelete(), ic.delete, func() { a.ctrl.DeleteEntry(e.ID, nil) })
 }
 
+func canCopyPath(e store.HistoryEntry) bool {
+	return e.Status == store.StatusUploaded && e.RemotePath != ""
+}
+
+func (a *App) copyPath(id int64) {
+	c := ui.Current()
+	a.ctrl.CopyRemotePath(id, func(err error) {
+		if err == nil {
+			c.AddToast(ui.Toast{ID: "path-copied", Title: locales.PathCopied(), Timeout: 1500 * time.Millisecond})
+		}
+	})
+}
+
+func (a *App) openPreview(e store.HistoryEntry) {
+	if previewable(e) {
+		a.activity.selected.Set(e.ID)
+		a.activity.previewOpen.Set(true)
+	}
+}
+
 func (a *App) activityPage() {
-	vm, t := &a.activity, s.Palette
-	Heading(locales.ActivityTitle(), 24)
+	vm := &a.activity
+	rows := ui.NewMemoFunc(func() []store.HistoryEntry { return a.state.Get().History }, slices.Equal[[]store.HistoryEntry])
+	// Skipped captures can arrive before the first server is saved. Keep
+	// the setup shortcut available without hiding any history or filters.
+	firstRun := func() bool {
+		st := a.state.Get()
+		return len(st.Profiles) == 0 && len(st.History) == 0 && sameHistoryCriteria(st.Filter, store.Filter{})
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+		Heading(locales.ActivityTitle(), 24).Style(s.Grow(1))
+		ui.Show(func() bool { return !firstRun() }, a.activitySummary)
+	})
+	ui.Show(firstRun, a.setupServer, func() {
+		a.activityFilters()
+		ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
+			a.historyTable(rows)
+			a.activityPagination()
+		}, a.activityEmpty)
+	})
+	ui.WatchFunc(vm.filter, func(f, _ store.Filter) {
+		if !sameHistoryCriteria(vm.sent, f) {
+			vm.sent = f
+			a.requestHistory(f)
+		}
+	}, sameHistoryCriteria)
+	// Selections are keys. The table stops highlighting a missing key but
+	// leaves the signal unchanged, so clear it before a later page can reuse it.
+	ui.Watch(a.state.Get, func(st, _ *core.State) {
+		changed := vm.shown.Offset != st.Filter.Offset || !sameHistoryCriteria(vm.shown, st.Filter)
+		if changed || entryIndex(st.History, vm.selected.Peek()) < 0 {
+			vm.selected.Set(0)
+			vm.previewOpen.Set(false)
+		}
+		vm.shown = st.Filter
+	})
+}
+
+func (a *App) activitySummary() {
+	t := s.Palette
 	ui.DynamicOn(func() store.Summary { return a.state.Get().Summary }, func(sum store.Summary) {
-		ui.Row().Style(s.Gap(24)).Role(ui.RoleStatus).Children(func() {
+		ui.Row().Style(s.Gap(18), s.Align(s.Center), s.Wrap(true)).Role(ui.RoleStatus).Children(func() {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				icon(iconCircleCheck).Style(s.TextColor(t.Success))
 				ui.Text(locales.SummaryUploaded(sum.Uploaded)).Style(s.FontWeight(s.Bold))
@@ -148,57 +206,87 @@ func (a *App) activityPage() {
 			iconText(iconCircleX, locales.SummaryFailed(sum.Failed), failed)
 		})
 	})
+}
+
+func (a *App) activityFilters() {
+	vm := &a.activity
+	size := ui.Current().Size()
 	clearOpen := ui.NewSignal(false)
-	// Search and filters.
-	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.SearchField(vm.search).Placeholder(locales.ActivitySearch()).Label(locales.ActivitySearch()).Style(s.Width(240))
-		ui.Segmented(vm.status, locales.FilterAll(), locales.FilterUploaded(), locales.FilterFailed(),
-			locales.FilterSkipped(), locales.FilterInProgress()).Label(locales.ColStatus())
-		ui.Segmented(vm.kind, locales.KindAll(), locales.KindImages(), locales.KindFiles(), locales.KindText()).
-			Label(locales.KindAll())
-		ui.Checkbox(vm.hideSkipped, locales.HideSkipped())
-		ui.Spacer()
-		button(iconTrash, locales.ActionClearHistory()).OnClick(func() {
-			clearOpen.Set(true)
-		})
-	})
-
-	ui.WatchFunc(vm.filter, func(f, _ store.Filter) {
-		if !sameHistoryCriteria(vm.sent, f) {
-			vm.sent = f
-			a.requestHistory(f)
-		}
-	}, sameHistoryCriteria)
-
-	rows := ui.NewMemoFunc(func() []store.HistoryEntry { return a.state.Get().History }, slices.Equal[[]store.HistoryEntry])
-	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-		a.historyTable(rows)
-		a.activityPagination()
-	}, func() {
-		ui.DynamicOn(func() bool { return !sameHistoryCriteria(a.state.Get().Filter, store.Filter{}) }, func(filtered bool) {
-			msg, svg := locales.ActivityEmpty, iconClipboardList
-			if filtered {
-				msg, svg = locales.ActivityNoMatch, iconSearchX
-			}
-			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.Padding(24, 0), s.TextColor(t.TextMuted)).Children(func() {
-				ui.Icon(svg).Style(s.Width(40), s.Height(40))
-				ui.Text(msg).Style(s.MaxWidth(360), s.TextAlign(s.Center))
+	ui.Column().Style(s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
+			search := ui.SearchField(vm.search)
+			search.Placeholder(locales.ActivitySearch()).Label(locales.ActivitySearch()).
+				Style(s.Width(func() float32 { return min(360, max(220, size.Get().Width-760)) }), s.Background(panelColor))
+			search.KeyShortcuts(ui.Cmd, ui.KeyF)
+			ui.Shortcut(ui.Cmd, ui.KeyF, func() {
+				search.Focus()
+				search.SetTextSelection(0, utf8.RuneCountInString(vm.search.Peek()))
 			})
+			ui.Checkbox(vm.hideSkipped, locales.HideSkipped()).OnChange(func() {
+				if vm.hideSkipped.Peek() && vm.status.Peek() == skippedFilter {
+					vm.status.Set(0)
+				}
+			})
+			ui.Show(func() bool {
+				return vm.search.Get() != "" || vm.status.Get() != 0 || vm.kind.Get() != 0 || vm.hideSkipped.Get()
+			}, func() {
+				button(iconX, locales.ResetFilters()).OnClick(func() {
+					vm.search.Set("")
+					vm.status.Set(0)
+					vm.kind.Set(0)
+					vm.hideSkipped.Set(false)
+					search.Focus()
+				})
+			})
+			ui.Spacer()
+			ui.Show(func() bool { return len(a.state.Get().Profiles) == 0 }, func() {
+				button(iconPlus, locales.ServersAdd()).OnClick(a.openFirstServer)
+			})
+			clear := locales.ActionClearHistory()
+			ui.Button("").Label(clear).Tooltip(clear).Style(s.TextColor(s.Palette.TextMuted), s.Padding(7, 10)).
+				OnClick(func() { clearOpen.Set(true) }).Children(func() {
+				icon(iconTrash)
+				ui.Show(func() bool { return len(a.state.Get().Profiles) != 0 }, func() { ui.Text(clear).Style(s.SingleLine(true)) })
+			})
+		})
+		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
+			ui.Segmented(vm.status, locales.FilterAll(), locales.FilterUploaded(), locales.FilterFailed(),
+				locales.FilterSkipped(), locales.FilterInProgress()).Label(locales.ColStatus()).OnChange(func() {
+				if vm.status.Peek() == skippedFilter {
+					vm.hideSkipped.Set(false)
+				}
+			})
+			ui.Segmented(vm.kind, locales.KindAll(), locales.KindImages(), locales.KindFiles(), locales.KindText()).
+				Label(locales.KindAll())
 		})
 	})
 	localizedAlert(func(m locales.Messages) {
 		ui.AlertDialog(clearOpen, m.ClearTitle(), m.ClearMessage(), ui.AlertButton{Label: m.Cancel()},
 			ui.AlertButton{Label: m.ClearConfirm(), Destructive: true, OnClick: func() { a.ctrl.ClearHistory(nil) }})
 	})
-	// Selections are keys. The table stops highlighting a missing key but
-	// leaves the signal unchanged, so clear it before a later page can reuse it.
-	ui.Watch(a.state.Get, func(st, _ *core.State) {
-		changed := vm.shown.Offset != st.Filter.Offset || !sameHistoryCriteria(vm.shown, st.Filter)
-		if changed || entryIndex(st.History, vm.selected.Peek()) < 0 {
-			vm.selected.Set(0)
-			vm.previewOpen.Set(false)
+}
+
+func (a *App) activityEmpty() {
+	ui.DynamicOn(func() bool { return !sameHistoryCriteria(a.state.Get().Filter, store.Filter{}) }, func(filtered bool) {
+		svg := iconClipboardList
+		if filtered {
+			svg = iconSearchX
 		}
-		vm.shown = st.Filter
+		ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.TextColor(s.Palette.TextMuted)).Children(func() {
+			ui.Icon(svg).Style(s.Width(40), s.Height(40))
+			ui.Text(func() string {
+				st := a.state.Get()
+				switch {
+				case filtered:
+					return locales.ActivityNoMatch()
+				case st.Active == nil:
+					return locales.ActivityChooseServer()
+				case !st.Monitoring() || st.Settings.CaptureMode == store.CaptureManual:
+					return locales.ActivityManual()
+				}
+				return locales.ActivityEmpty()
+			}).Style(s.MaxWidth(360), s.TextAlign(s.Center))
+		})
 	})
 }
 
@@ -239,26 +327,32 @@ func (a *App) historyTable(rows ui.Reader[[]store.HistoryEntry]) {
 	vm := &a.activity
 	files := localFiles(rows)
 	cols := []ui.TableColumn{
-		{Title: locales.ColPreview(), Width: 80},
+		{Title: locales.ColPreview(), Width: 74, Align: s.Center},
 		{Title: locales.ColName()},
-		{Title: locales.ColStatus(), Width: 120},
+		{Title: locales.ColStatus(), Width: 114},
 		{Title: locales.ColRemotePath()},
-		{Title: locales.ColSize(), Width: 72, Align: s.End},
-		{Title: locales.ColTime(), Width: 92},
+		{Title: locales.ColSize(), Width: 76, Align: s.End},
+		{Title: locales.ColTime(), MinWidth: 76},
+		{Title: locales.ColAction(), Width: 68, Align: s.Center},
 	}
 
 	table := ui.Table(rows.Get, func(e store.HistoryEntry) int64 { return e.ID }, cols, func(e store.HistoryEntry, col int) {
+		if col == 6 {
+			a.entryAction(e, func(m *ui.Menu) { a.activityEntryMenu(m, e, files.Peek()[e.LocalPath]) })
+			return
+		}
 		if col == 0 {
 			a.activityCell(e, col)
 			return
 		}
 		ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(func() { a.activityCell(e, col) })
-	}).RowHeight(0).Select(vm.selected).RowLabel(func(e store.HistoryEntry) string { return e.OriginalName }).
+	}).RowHeight(0).Select(vm.selected).OnActivate(a.openPreview).RowLabel(func(e store.HistoryEntry) string { return e.OriginalName }).
 		CellMenu(func(m *ui.Menu, e store.HistoryEntry, _ int) {
 			a.activityEntryMenu(m, e, files.Peek()[e.LocalPath])
 		}).KeepScrollbars(true).Label(locales.ActivityTitle())
-	table.Key("history-table").Style(s.Grow(1), s.MinHeight(0)).Busy(vm.pending)
-	table.Rows.KeepAccent()
+	table.Key("history-table").Style(panelStyle, s.Grow(1), s.MinHeight(0)).Busy(vm.pending)
+	table.HeaderCell(func(cell ui.Element, _ int) { cell.Style(s.Background(s.Palette.Surface)) })
+	table.Rows.SelectionColor(selectedColor)
 
 	// Scroll on an arrival or a page change, not on every progress tick.
 	ui.Watch(a.state.Get, func(st, prev *core.State) {
@@ -269,16 +363,41 @@ func (a *App) historyTable(rows ui.Reader[[]store.HistoryEntry]) {
 	// Always consume Space here, including repeats after closing the
 	// preview. Otherwise the list uses it for paging or type-ahead.
 	table.Rows.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key != ui.KeySpace || k.Mods != 0 {
+		preview := k.Key == ui.KeySpace && k.Mods == 0
+		copyPath := k.Key == ui.KeyC && k.Mods == ui.Cmd
+		if !preview && !copyPath {
 			return false
 		}
 		list := rows.Peek()
-		if i := entryIndex(list, vm.selected.Peek()); !k.Repeat && i >= 0 && previewable(list[i]) {
-			vm.previewOpen.Set(true)
+		if i := entryIndex(list, vm.selected.Peek()); !k.Repeat && i >= 0 {
+			e := list[i]
+			if preview {
+				a.openPreview(e)
+			} else if canCopyPath(e) {
+				a.copyPath(e.ID)
+			}
 		}
 		return true
 	})
 	a.previewDialog(rows, func(i int) { table.Rows.ScrollTo(i, 0) })
+}
+
+// Only copying and retrying have a one-click shortcut. In particular,
+// uploading a skipped entry still requires choosing Upload anyway.
+func (a *App) entryAction(e store.HistoryEntry, menu func(*ui.Menu)) {
+	action := func(label func() string) func() string {
+		return func() string { return locales.ActionFor(label(), e.OriginalName) }
+	}
+	switch {
+	case canCopyPath(e):
+		iconButton(iconCopy, action(locales.ActionCopyPath), locales.ActionCopyPath()).
+			OnClick(func() { a.copyPath(e.ID) })
+	case e.Status == store.StatusFailed || e.Status == store.StatusCancelled:
+		iconButton(iconRotateCw, action(locales.ActionRetry), locales.ActionRetry()).
+			OnClick(func() { a.ctrl.Retry(e.ID, nil) })
+	default:
+		ui.MenuButton("", menu).Label(action(locales.ColAction)).Tooltip(locales.ColAction()).Style(s.Padding(8))
+	}
 }
 
 // previewable tells whether an entry has a preview: text and images the
@@ -425,22 +544,13 @@ func previewNote(svg *ui.SVG, msg string) {
 	})
 }
 
-// activityCell binds changing progress and selection independently of the
-// row, which the table keeps while its history entry is unchanged.
+// The quiet selection background preserves status and progress colors.
 func (a *App) activityCell(e store.HistoryEntry, col int) {
 	t := s.Palette
-	fg := func(color s.Color) func() s.Color {
-		return func() s.Color {
-			if a.activity.selected.Get() == e.ID {
-				return t.AccentText
-			}
-			return color
-		}
-	}
 	switch col {
 	case 0:
 		fallback := func() {
-			ui.Icon(kindIcon(e.Kind)).Style(s.Width(20), s.Height(20), s.TextColor(fg(t.TextMuted))).Label(kindLabel(e.Kind))
+			ui.Icon(kindIcon(e.Kind)).Style(s.Width(20), s.Height(20), s.TextColor(t.TextMuted)).Label(kindLabel(e.Kind))
 		}
 		if thumb := a.thumbs.get(e.ThumbPath); thumb != nil {
 			ui.DynamicOn(thumb.Get, func(b *ui.Bitmap) {
@@ -454,17 +564,17 @@ func (a *App) activityCell(e store.HistoryEntry, col int) {
 			fallback()
 		}
 	case 1:
-		ui.Text(e.OriginalName).Style(s.TextColor(fg(t.Text)), s.SingleLine(true))
+		ui.Text(e.OriginalName).Style(s.FontWeight(s.Semibold), s.SingleLine(true)).TruncateMiddle().TooltipTruncated()
 		if e.Error != "" || e.RuleName != "" {
 			ui.Text(func() string {
 				if e.Error != "" {
 					return ReasonText(e.Error)
 				}
 				return locales.EntryRule(RuleText(e.RuleName))
-			}).Style(s.TextColor(fg(t.TextMuted)), s.FontSize(12), s.SingleLine(true))
+			}).Style(s.TextColor(t.TextMuted), s.FontSize(12), s.SingleLine(true)).TooltipTruncated()
 		}
 	case 2:
-		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(fg(StatusColor(e.Status)))).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(StatusColor(e.Status))).Children(func() {
 			icon(statusIcon(e.Status))
 			ui.Text(StatusLabel(e.Status)).Style(s.FontWeight(600))
 		})
@@ -478,7 +588,7 @@ func (a *App) activityCell(e store.HistoryEntry, col int) {
 				ui.Text(func() string {
 					p := progress.Get()
 					return locales.Progress(int(p.Sent*100/max(p.Total, 1)), HumanSize(int64(p.Speed)))
-				}).Style(s.FontSize(11), s.TextColor(fg(t.TextMuted)))
+				}).Style(s.FontSize(11), s.TextColor(t.TextMuted))
 			})
 		}
 	case 3:
@@ -486,13 +596,15 @@ func (a *App) activityCell(e store.HistoryEntry, col int) {
 		if path == "" && e.RemoteName != "" {
 			path, color = e.RemoteDir+"/"+e.RemoteName, t.TextMuted
 		}
-		ui.Text(path).Style(s.TextColor(fg(color)), s.SingleLine(true)).TruncateMiddle()
+		ui.Text(path).Style(s.TextColor(color), s.SingleLine(true)).TruncateMiddle().TooltipTruncated()
 	case 4:
 		if e.Size > 0 {
-			ui.Text(HumanSize(e.Size)).Style(s.TextColor(fg(t.Text)))
+			ui.Text(HumanSize(e.Size)).Style(s.SingleLine(true), s.TextAlign(s.End)).TooltipTruncated()
 		}
 	case 5:
-		ui.Text(TimeText(e.CapturedAt, a.plat.Now())).Style(s.TextColor(fg(t.TextMuted)))
+		// Keep the clock visible when the user narrows the column.
+		ui.Text(TimeText(e.CapturedAt, a.plat.Now())).
+			Style(s.TextColor(t.TextMuted), s.SingleLine(true)).TruncateStart().TooltipTruncated()
 	}
 }
 

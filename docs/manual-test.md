@@ -18,10 +18,11 @@ the date and the build's version.
 
 ## Setup
 
-1. Start the app. The window shows **Activity**, and **Servers** says to add a
-   server.
-2. **Servers → Add server**: name `dev-box`, the server's host and user, a
-   password. Leave the port at 22 and the folder at `~/clipboard`. **Save**.
+1. Start the app with no saved servers. **Activity** offers **Add server**.
+   The upload button is disabled until a server is active.
+2. Choose **Add server** and enter `dev-box`, the server's host and user, and
+   a password. Leave the port at 22 and the folder at `~/clipboard`. Scroll
+   to the bottom and choose **Save** in the fixed action bar.
    `dev-box` becomes the active server in the header.
 3. **Test connection**: the first connection asks to verify the host key (see
    item 8), then reports `Connected. Uploads go to /home/<user>/clipboard`.
@@ -35,7 +36,7 @@ the date and the build's version.
 | 3 | In a password manager (KeePass, 1Password, or Bitwarden), copy a password. | Nothing is captured or recorded. | |
 | 4 | Copy several lines of CRLF text from a Windows editor. Choose **Upload anyway** on the skipped entry. | The "Skip text" rule prevents automatic upload. The manual upload produces a UTF-8 `clip_….txt` with LF line endings. Copying the path back creates no new entry. | |
 | 5 | Copy a screenshot, then paste (**Ctrl+V**) into an SSH session to the server, e.g. after `ls -l `. | The pasted remote path names the uploaded file, and `ls` lists it. With a file name containing a space, the path is single-quoted. | |
-| 6 | Right-click the tray icon → **Pause monitoring**. Copy a file. Then **Resume monitoring**. | The icon shows the paused badge (two bars), the header switch is off, the menu reads **Resume monitoring**, and nothing is captured, also after resuming. | |
+| 6 | Choose **Pause monitoring** in the tray, copy a file, then hover over the clipboard icon beside **Upload now**. Click the icon to resume. | The tray shows two bars and offers **Resume monitoring**. The header shows a gray X with a resume hint, then a green check with a pause hint. The file stays uncaptured. | |
 | 7 | With another application focused and a screenshot on the clipboard, press **Ctrl+Alt+U**. Then set the hotkey to one another app holds (e.g. **Ctrl+C**) in Settings. | The screenshot uploads with trigger "Manual". Setting a taken hotkey shows "This hotkey is unavailable…" and Ctrl+Alt+U keeps working. | |
 | 8 | Host key, first use: before trusting `dev-box`, close the window to the tray and copy a screenshot. Then open the app. Change the server's host key (e.g. regenerate it) and copy again. | First use: a notification asks to verify the server, the upload waits, nothing is sent; opening the app shows the key type and SHA-256 fingerprint; **Trust** uploads it. Changed key: the upload fails with "host key changed", a warning shows the trusted and new fingerprints, and **Replace** then **Retry** uploads it. | |
 | 9 | Reboot the server (or restart `sshd` and kill the session). After it is back, copy a screenshot. | The status shows the connection lost, then reconnects by itself and uploads; the status returns to Connected. | |
@@ -51,6 +52,7 @@ the date and the build's version.
 | 19 | Open a SOCKS5 tunnel with `ssh -D 1080 jump-host`. Set `dev-box`'s proxy to **SOCKS5**, `127.0.0.1`, port `1080`, and its host to a name that only resolves behind the jump host. **Test connection**, then copy a screenshot. Stop the tunnel and copy again. | The test succeeds and the screenshot uploads through the tunnel. With the tunnel stopped, the test fails "while connecting through the proxy", and the upload fails with the proxy's error after the retries. | |
 | 20 | Copy a 4K screenshot and a text of about 5 MB, and copy a PNG file in File Explorer. In Activity, select the screenshot and press **Space**; press **Up** and **Down** to browse onto the text and the file. In the text, select a line with the mouse and press **Ctrl+C**, then **Tab** into the text, **Ctrl+A**, **Ctrl+C**. Close with **Space**, open again, and close with **Esc**. Repeat at 150% display scale, in light and dark. | The dialog opens at once and the screenshot appears whole, scaled to fit, with "3840 × 2160" and its size. The text shows its beginning with "Showing the first 1 MB of 5 MB"; the file shows "Files have no preview". Each copy puts the text on the clipboard, and no new entry appears in Activity. Space and Esc close it with the table focused on the same row. At 150% and in both themes the image is sharp and nothing is clipped. | |
 | 21 | During a large upload, edit a server name. Pause and resume monitoring from the tray, then return to Activity. | Progress updates leave the field focused and its draft intact. The header follows the tray. Activity shows the current upload progress or its final status. | |
+| 21a | In Activity use **Ctrl+F** to find an uploaded file. Click its copy icon and paste into a text editor. Select the row, press **Ctrl+C**, and paste again. Double-click an image or text entry and close the preview. | Both copies show a confirmation and paste the full remote path without creating a new entry. The preview returns to the same row. | |
 | 22 | On a new server's host key prompt, press **Esc**. Try the connection again. | The prompt closes, the upload keeps waiting, and the next connection still asks for approval. | |
 
 ## Display language

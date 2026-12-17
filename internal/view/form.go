@@ -5,6 +5,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// formSection keeps a visible heading and an accessible group around its fields.
+func formSection(svg *ui.SVG, title string, fields func()) ui.Element {
+	return ui.Column().Style(s.Gap(10)).Role(ui.RoleGroup).Label(title).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(0, 0, 4, 0)).Children(func() {
+			icon(svg).Style(s.TextColor(s.Palette.Accent))
+			Heading(title, 16)
+		})
+		fields()
+	})
+}
+
 // leftAlignedField keeps the label beside its control, help and errors.
 func leftAlignedField(labelWidth float32, label string, control func()) *ui.FieldElement {
 	f := leftAlignedGroup(labelWidth, label, control)

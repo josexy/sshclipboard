@@ -26,10 +26,10 @@ default action skips is recorded with "no matching rule".
 Reordering takes effect for the next entry captured. Use drag and drop,
 or the **Move up** and **Move down** buttons.
 
-"Upload clipboard now" (the hotkey, the tray menu, or the button in the
-window) skips the rules entirely and uploads with the server's default
-folder and the default naming templates. So does **Upload anyway** on a
-skipped entry in Activity.
+The **Upload now** button, **Upload clipboard now** in the tray, and the
+global hotkey bypass the rules and use the server's default folder and
+the default naming templates. So does **Upload anyway** on a skipped
+entry in Activity.
 
 ## Conditions
 
